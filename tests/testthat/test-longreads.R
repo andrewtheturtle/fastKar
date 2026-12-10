@@ -221,6 +221,7 @@ test_that("read_snap_windows: precise anchors get snap.precise, IMPRECISE/DSCRD 
     ## EVDNC == "DSCRD" counts as imprecise too
     g2 = gg$copy; g2$edges[5]$mark(EVDNC = "DSCRD")
     expect_identical(read_snap_windows(cu[, c("support", "anchor")], g2, 250, 30)$snap.win, cu$snap.win)
+    expect_error(read_snap_windows(cu[, c("support", "anchor")], gg, snap = 20, snap.precise = 30))
 })
 
 test_that("snapping: a read starting 1 bp before a precise '+' breakend loses the 1-bp piece", {
@@ -247,7 +248,7 @@ test_that("snapping: 60-bp overhang at an imprecise anchor snaps; a precise anch
     expect_identical(unname(words_of(rd, gg, snap.reads = FALSE)), "5|6|2")
     expect_identical(unname(words_of(rd, gg, dis.bps = toy_cuts(gg))), "5|6|2")                       # precise: 60 > 30
     expect_identical(unname(words_of(rd, gg, dis.bps = toy_cuts(gg, imprecise.edge = 5))), "5|2")     # imprecise: 60 <= 250
-    ## a read junction 236 bp from a precise anchor is a different junction: not snapped
+    ## a read junction 236 bp from a precise anchor is absorbed by jct.filter (<= 250) but not snapped (> 30)
     far = toy_split_read(c("2", "1"), c(1500000, 1000237), c(2000000, 1500000), c("+", "+"))
     qq = gUtils::grl.unlist(far$grl)
     expect_identical(BiocGenerics::start(snap_read_ends(qq, toy_cuts(gg)))[2], 1000237L)
@@ -360,7 +361,7 @@ test_that("compare_kars_data(seed=) is reproducible and seed=NULL keeps the old 
     set.seed(7); expect_identical(run(NULL), r1)
 })
 
-test_that("compare_kars_data: N.mapped counts reads whose word kar a or b produces (= observed - unmapped)", {
+test_that("compare_kars_data: N.mapped counts reads whose word kar a or b produces (here = observed - unmapped)", {
     skip_if_no_loosefix()
     d = withr::local_tempdir()
     prdt = toy_store(d, extra.words = list(z = "999|998"))     # a word no karyotype produces
