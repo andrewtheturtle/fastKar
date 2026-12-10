@@ -22,22 +22,22 @@ folder = os.path.join(kin, 'selftest')
 old = json.load(open(os.path.join(here, 'regression.json')))
 g = pr.Graph.load(folder); h = pr.HiC.load(folder, g)
 sn, circ = pr.read_gwalks(folder + '/truth_gwalks.json')
-out = dict(truth_nll=float(pr.nll(g, h, pr.b_from_perms(g, pr.walks_to_perms(g, sn, circ)))))
+out = dict(truth_nll=float(pr.nll(g, h, pr.b_from_perms(g, pr.walks_to_perms(g, sn, circ)), conserve=False)))
 bs = pr.random_b(g, jax.random.PRNGKey(0), 10)
 kars = []
 for b in bs:
     w, c = pr.perms_to_walks(g, pr.perms_from_b(g, b))
     kars.append(sorted([list(map(int, k[1])), bool(k[0])] for k in (pr.canonical(a, cc) for a, cc in zip(w, c))))
-out.update(b=[[int(x) for x in b] for b in bs], nll=[float(pr.nll(g, h, b)) for b in bs], canonical=kars)
+out.update(b=[[int(x) for x in b] for b in bs], nll=[float(pr.nll(g, h, b, conserve=False)) for b in bs], canonical=kars)
 # moves: the old list (np.random.RandomState(1).randint(0, len(moves), 300)); incremental NLL along it from wiring 0
 mv = [int(x) for x in np.random.RandomState(1).randint(0, len(g.moves), 300)]
-T = pr.nll_term(g, h); upd = jax.jit(T.update)
+T = pr.nll_term(g, h, conserve=False); upd = jax.jit(T.update)
 b = bs[0]; ko = pr.kar(g, b); aux = T.init(ko); init_nll = float(T.value(aux)); seq = []
 for k in mv:
     i, j = g.moves[k]; b = b.at[i].set(b[j]).at[j].set(b[i]); kn = pr.kar(g, b)
     aux = upd(aux, ko, kn, i, j); ko = kn; seq.append(float(T.value(aux)))
 out.update(moves=mv, move_nll=seq, init_nll=init_nll)
-out['rescale_ratio'] = float(pr.rescale_depth(g, pr.HiC.load(folder, g), 64, 0))
+out['rescale_ratio'] = float(pr.rescale_depth(g, pr.HiC.load(folder, g), 64, 0, conserve=False))
 # search: as test_optimize.py section 1
 r = op.optimize(g, [T], T=np.geomspace(1, 1000, 4), chains=4, steps=200, block=50, seed=1, topk=3, log=lambda s: None)
 out['search_selftest'] = dict(note='optimize.py on selftest (refrozen 2026-11-16, pixel-integrated kernel + refit parameters): T geomspace(1, 1000, 4), '

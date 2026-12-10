@@ -667,7 +667,7 @@ def tc_circ(hic, kar, I, J):
     ei, ej = e[I], e[J]
     return jnp.where(kar.iscyc[ei] & (kar.wid[ei] == kar.wid[ej]), kar.L[ei], 0.0)
 
-def expected_map(hic, kar, dcut=1e10, conserve=False):
+def expected_map(hic, kar, dcut=1e10, conserve=True):
     """expected counts, full symmetric tile x tile map (R map = upper triangle), for the wiring kar; conserve: the conserved
     trans term (as forward_simulate(conserve = TRUE))"""
     a = jnp.arange(len(hic.tc_uid)); I, J = a[:, None], a[None, :]
@@ -701,11 +701,11 @@ def nll_of_bins(hic, mu, theta=2.0, weighted=True, diag=False):
     L = -jnp.sum(jnp.where(tri, wp * nb_logpmf(jnp.asarray(hic.x_obs), mu, theta), 0.0))
     return jnp.where(jnp.any(mu < 0) | jnp.any(jnp.isnan(mu)), jnp.inf, L)  # nan: negative trans in the alpha model
 
-def nll(g, hic, b, theta=2.0, weighted=True, conserve=False, diag=False):
+def nll(g, hic, b, theta=2.0, weighted=True, conserve=True, diag=False):
     """full NLL of the wiring b on the data bins"""
     return nll_of_bins(hic, to_bins(hic, expected_map(hic, kar(g, b), conserve=conserve)), theta, weighted, diag)
 
-def rescale_depth(g, hic, n, seed, batch=8, conserve=False, diag=False):  # was 64: a batch of 64 whole-genome 1 Mb maps (HG008) needed ~92 GB in calibrate.py
+def rescale_depth(g, hic, n, seed, batch=8, conserve=True, diag=False):  # was 64: a batch of 64 whole-genome 1 Mb maps (HG008) needed ~92 GB in calibrate.py
     """multiply hic.depth (in place) by sum(observed) / median(sum(expected)) over n uniformly random wirings, both over the
     scored pixels of the data-bin map (score_pixels: kept bins, diagonal only if diag); returns the ratio. The expected map is linear in depth."""
     P = score_pixels(hic, diag); Pj = jnp.asarray(P)
@@ -718,7 +718,7 @@ def rescale_depth(g, hic, n, seed, batch=8, conserve=False, diag=False):  # was 
     hic.depth *= ratio
     return ratio
 
-def nll_term(g, hic, dcut=1e10, theta=2.0, weighted=True, caps=(64, 128, 256, 512, 1024, 2048, 4096), conserve=False, diag=False):
+def nll_term(g, hic, dcut=1e10, theta=2.0, weighted=True, caps=(64, 128, 256, 512, 1024, 2048, 4096), conserve=True, diag=False):
     """the exact NLL as an incremental Term; aux = (mu = full symmetric expected BIN map (diagonal = the bin's upper-triangle
     sum), nll). A move swaps b[i], b[j] for two rows of one node. Only the walks through those rows change, and the set S of
     tile copies on them is the same before and after. Copies on different walks have no contacts (beyond the constant

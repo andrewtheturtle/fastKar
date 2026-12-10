@@ -12,7 +12,7 @@ g = pr.Graph.load(folder); h = pr.HiC.load(folder, g)
 def check(name, ok): print(('PASS ' if ok else 'FAIL ') + name, flush=True)
 quiet = lambda s: None
 
-nl = pr.nll_term(g, h)
+nl = pr.nll_term(g, h, conserve=False)
 
 # 1. old engine (frozen in regression.json): same best NLL, wiring and top-3
 import json
@@ -30,7 +30,7 @@ for _ in range(300):
     i, j = g.moves[rng.integers(len(g.moves))]
     b2 = b.at[i].set(b[j]).at[j].set(b[i]); kn = op.kar(g, b2)
     aux = upd(aux, ko, kn, i, j); b, ko = b2, kn
-full = float(pr.nll(g, h, b)); inc = float(nl.value(aux))
+full = float(pr.nll(g, h, b, conserve=False)); inc = float(nl.value(aux))
 check(f'incremental NLL after 300 moves (rel {abs(full-inc)/abs(full):.1e})', abs(full - inc) <= 1e-8 * abs(full))
 
 # 3. scores

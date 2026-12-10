@@ -240,18 +240,27 @@ def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 1024, 4096), chunk=256):
         return cis, nll(cis, kn)
     return pr.Term(init, lambda aux: aux[1], update)
 
-def trans_excess_nll(g, hic, roles, tile, obs, theta=2.0, caps=(256, 1024, 4096), chunk=256, extra=None):
-    """trans-excess vector NLL (user, 2026-11-25) as an incremental Term: x_g ~ NB(E_g R_g, theta) over the scored bins g on other reference
-    chromosomes than the FISH tile `tile` (bin index); obs = (bin index of g, x_g, E_g = v_a O_g / V_g) as arrays. R_g = [M_ag / (w_a CN_a)] /
-    [sum_h M_gh / sum_h w_h CN_h], h = background bins (roles B, bin_keep) on other chromosomes than g, M = expected_map(conserve=True) (cis along the
-    walks + conserved trans, all contacts; depth cancels). Scored bins = background bins, plus `extra` (bin indices, e.g. bins near junctions to the
-    amplicon; user 2026-11-30): they are scored like background bins but are never reference bins h. aux = (cis tile x scored row, its NLL (unused),
-    cis sums S_g over h, value): the tile row reuses amp_trans_nll's incremental cis, S_g is updated over the scored / background copies on the two
-    walks through the swapped rows. +inf if any tiled bin's trans budget is negative."""
+def mad_log_sigma(x, E):
+    """sigma of log e_b = log(x_b / E_b) from the sample (user, 2026-12-04): 1.4826 x median absolute deviation over the bins with x > 0 and E > 0."""
+    x, E = np.asarray(x, float), np.asarray(E, float); ok = (x > 0) & (E > 0); y = np.log(x[ok] / E[ok])
+    return float(1.4826 * np.median(np.abs(y - np.median(y))))
+
+def trans_excess_nll(g, hic, roles, tile, obs, theta=2.0, caps=(256, 1024, 4096), chunk=256, loss='lognormal', sigma=None):
+    """trans-excess vector NLL (user, 2026-11-25; mean-of-ratios form 2026-12-01; lognormal default 2026-12-04) as an incremental Term over the bins b of
+    roles B (bin_keep): loss 'lognormal' (default) scores log e_b = log(x_b / E_b) against log ehat_b (below); loss 'nb' scores x_b ~ NB(E_b ehat_b, theta).
+    The bins b of roles B are both the scored bins and the reference bins h (user, 2026-12-01: one set, e.g. usable bins off the amplicon footprint and
+    the FISH tile's chromosome, any CN). obs = (bin index of b, x_b, E_b) as arrays, E_b = v_a mean_h X_bh / v_h over h in B on other chromosomes than b
+    (v = 1D coverage). ehat_b = [M_ab / v~_a] / [mean_h M_bh / v~_h] (the predicted trans excess, report reports/trans_excess_integration), the same estimator on the expected map M = expected_map(conserve=True) (cis along the
+    walks + trans term; the scale cancels), v~ = w CN (the model's 1D coverage up to the scale: every bp makes the same number of contact ends).
+    aux = (cis tile x B row, its NLL (unused), cis sums S_b = sum_h C_bh / v~_h, value): the tile row reuses amp_trans_nll's incremental cis, S_b is updated
+    over the B copies on the two walks through the swapped rows. +inf if any tiled bin's trans budget is negative.
+    loss = 'lognormal' (user, 2026-12-04; replaces the NB): Gaussian on log e_b, NLL = sum_b (log e_b - log ehat_b)^2 / (2 sigma^2) over the scored
+    bins with x_b > 0 and E_b > 0 (log e_b defined; the others are left out), sigma = mad_log_sigma(x, E) unless given (fixed by the data, not by the state);
+    +inf if ehat_b <= 0 on a used bin. theta is unused then."""
     import problem as pr
-    K = pr.get_constants(); ch = np.asarray(roles['chr']); keep = np.asarray(hic.bin_keep, bool); Bb = np.nonzero(roles['B'] & keep)[0]
-    ex = np.setdiff1d(np.asarray([] if extra is None else extra, int), Bb); assert keep[ex].all() and not (ex == tile).any()
-    Gb = np.union1d(Bb, ex); isG = np.isin(np.arange(hic.nbin), Gb)  # scored bins (rows); Bb = reference bins (columns)
+    K = pr.get_constants(); ch = np.asarray(roles['chr']); keep = np.asarray(hic.bin_keep, bool); Bb = np.nonzero(roles['B'] & keep)[0]; Gb = Bb
+    assert not (Bb == tile).any()
+    isG = np.isin(np.arange(hic.nbin), Gb)
     base = amp_trans_nll(g, hic, dict(chr=ch, A=np.arange(len(ch)) == tile, B=isG), theta=theta, caps=caps, chunk=chunk)  # cis[0] = tile x Gb
     bin_tc = hic.bin_of_tile[hic.tc_tile]; pos = lambda bb: np.where(np.isin(np.arange(hic.nbin), bb), np.searchsorted(bb, np.arange(hic.nbin)), -1)
     pG, pB = pos(Gb), pos(Bb)
@@ -259,25 +268,34 @@ def trans_excess_nll(g, hic, roles, tile, obs, theta=2.0, caps=(256, 1024, 4096)
     rG = jnp.asarray(pG[bin_tc][cG]); chG = jnp.asarray(ch[bin_tc][cG]); chB = jnp.asarray(ch[bin_tc][cB])
     cGj, cBj = jnp.asarray(cG), jnp.asarray(cB); uG, uB = jnp.asarray(2 * hic.tc_uid[cG]), jnp.asarray(2 * hic.tc_uid[cB])
     tcw = jnp.asarray(hic.tc_w); var_a = jnp.asarray(g.var_a); bot = jnp.asarray(hic.bin_of_tile); Bj, Gj = jnp.asarray(Bb), jnp.asarray(Gb)
-    cn = np.bincount(np.asarray(hic.bin_of_tile)[np.asarray(hic.tc_tile)], weights=np.asarray(hic.tc_w), minlength=hic.nbin)  # w CN per bin
-    nchr = int(ch.max()) + 1; cBb, cGb = ch[Bb], ch[Gb]; W = np.bincount(cBb, weights=cn[Bb], minlength=nchr); Wh = jnp.asarray(W.sum() - W[cGb]); wa = float(cn[tile])
+    cn = np.bincount(np.asarray(hic.bin_of_tile)[np.asarray(hic.tc_tile)], weights=np.asarray(hic.tc_w), minlength=hic.nbin)  # v~ = w CN per bin
+    assert (cn[Bb] > 0).all(); ivB = jnp.asarray(1.0 / cn[Bb]); ivc = jnp.asarray(np.where(cn[bin_tc] > 0, 1.0 / np.maximum(cn[bin_tc], 1e-300), 0.0))  # 1 / v~ per bin of B, per copy
+    nchr = int(ch.max()) + 1; cBb, cGb = ch[Bb], ch[Gb]; Nb = jnp.asarray(len(Bb) - np.bincount(cBb, minlength=nchr)[cGb], float); wa = float(cn[tile])  # N_b = # h off chr(b)
     cBbj, cGbj = jnp.asarray(cBb), jnp.asarray(cGb)
     gi, x, E = np.asarray(obs[0]), jnp.asarray(obs[1], float), jnp.asarray(obs[2], float); assert np.isin(gi, Gb).all() and (ch[gi] != ch[tile]).all()
     iG = jnp.asarray(pG[gi])
-    def gsum(kars, sI, vI, sJ, vJ):  # sum over (kar, sign) of sign x cis contacts of scored copies cG[sI] with background copies cB[sJ] on other chromosomes, per scored bin
+    assert loss in ('nb', 'lognormal'), loss
+    if loss == 'lognormal':
+        xo, Eo = np.asarray(obs[1], float), np.asarray(obs[2], float); okl = (xo > 0) & (Eo > 0)
+        sig = float(sigma) if sigma is not None else mad_log_sigma(xo, Eo); assert sig > 0
+        okj = jnp.asarray(okl); lyj = jnp.asarray(np.where(okl, np.log(np.where(okl, xo, 1.0) / np.where(okl, Eo, 1.0)), 0.0))
+    def gsum(kars, sI, vI, sJ, vJ):  # sum over (kar, sign) of sign x cis contacts / v~_h of scored copies cG[sI] with reference copies cB[sJ] on other chromosomes, per scored bin
         n = len(sI); m = -(-n // chunk); pad = m * chunk - n
-        sI, vI = jnp.pad(sI, (0, pad)).reshape(m, chunk), jnp.pad(vI, (0, pad)).reshape(m, chunk); J = cBj[sJ][None, :]; wJ = tcw[cBj[sJ]][None, :]; cJ = chB[sJ][None, :]
+        sI, vI = jnp.pad(sI, (0, pad)).reshape(m, chunk), jnp.pad(vI, (0, pad)).reshape(m, chunk); J = cBj[sJ][None, :]; wJ = tcw[cBj[sJ]][None, :]; cJ = chB[sJ][None, :]; iJ = ivc[cBj[sJ]][None, :]
         def body(S, q):
             t, u = q; I = cGj[t][:, None]
             C = sum(sg * pr.pair_contacts(pr.tc_dist(hic, k, I, J), tcw[I], wJ, pr.tc_circ(hic, k, I, J), K=K) for k, sg in kars)
-            C = jnp.where(u[:, None] & vJ[None, :] & (chG[t][:, None] != cJ), C, 0.0)
+            C = jnp.where(u[:, None] & vJ[None, :] & (chG[t][:, None] != cJ), C * iJ, 0.0)
             return S + jax.ops.segment_sum(C.sum(1), rG[t], num_segments=kG), None
         return jax.lax.scan(body, jnp.zeros(kG), (sI, vI))[0]
     def value(cis, S, kar):
-        num, Q, s = pr.trans_model(hic, kar, K); nb = jax.ops.segment_sum(num, bot, num_segments=hic.nbin); n = nb[Bj]; nG_ = nb[Gj]
-        d = n.sum() - jax.ops.segment_sum(n, cBbj, num_segments=nchr)[cGbj]  # trans budget of the background bins on other chromosomes than each scored bin
-        R = ((cis[0] + nb[tile] * nG_ / Q) / wa) / ((S + nG_ * d / Q) / Wh); mu = E * R[iG]
-        bad = jnp.isnan(s) if hic.model == 'alpha' else jnp.any(nb < 0)  # the scale s cancels in R_g
+        num, Q, s = pr.trans_model(hic, kar, K); nb = jax.ops.segment_sum(num, bot, num_segments=hic.nbin); n = nb[Bj] * ivB; nG_ = nb[Gj]
+        d = n.sum() - jax.ops.segment_sum(n, cBbj, num_segments=nchr)[cGbj]  # sum_h n_h / v~_h over the reference bins on other chromosomes than each scored bin
+        ehat = ((cis[0] + nb[tile] * nG_ / Q) / wa) / ((S + nG_ * d / Q) / Nb); mu = E * ehat[iG]
+        bad = jnp.isnan(s) if hic.model == 'alpha' else jnp.any(nb < 0)  # the scale s cancels in ehat_b
+        if loss == 'lognormal':
+            eg = ehat[iG]; r = jnp.where(okj, lyj - jnp.log(jnp.where(eg > 0, eg, 1.0)), 0.0)
+            return jnp.where(bad | jnp.any(okj & ~(eg > 0)), jnp.inf, jnp.sum(r ** 2) / (2 * sig ** 2))
         return jnp.where(bad, jnp.inf, -jnp.sum(pr.nb_logpmf(x, mu, theta)))
     cps = [(min(c, nG), min(c, nB)) for c in caps if c < max(nG, nB)] + [(nG, nB)]
     lI, lJ = jnp.asarray([c[0] for c in cps]), jnp.asarray([c[1] for c in cps])
