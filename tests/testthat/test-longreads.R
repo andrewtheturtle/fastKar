@@ -42,21 +42,43 @@ gg_summary = function(g) list(nodes = g$nodes$dt, edges = g$edges$dt)
 gw_summary = function(w) list(dt = w$dt, nodes = gUtils::gr2dt(gUtils::grl.unlist(w$grl)))
 
 ## ---- smooth.cigar ----
-test_that("smooth.cigar merges small I/D, keeps big D, preserves query width", {
+test_that("smooth.cigar merges small I/D, keeps big D, preserves the reference span", {
     al = toy_alns()
     out = smooth.cigar(al, smooth.thresh = 50)
     expect_s4_class(out, "GRanges")
-    expect_identical(out$cigar, c("200M", "100M60D100M", "10S205M", "100S100M", "253M"))
-    expect_true(all(GenomicAlignments::cigarWidthAlongQuerySpace(out$cigar) == out$qwidth))
+    expect_identical(out$cigar, c("205M", "100M60D100M", "10S200M", "100S100M", "252M"))
+    expect_identical(GenomicAlignments::cigarWidthAlongReferenceSpace(out$cigar),
+                     GenomicAlignments::cigarWidthAlongReferenceSpace(al$cigar))
     ## everything but the cigar is untouched
     S4Vectors::mcols(out)$cigar = S4Vectors::mcols(al)$cigar
     expect_identical(out, al)
     ## larger threshold also merges the 60 bp deletion, smaller keeps the 5 bp one
-    expect_identical(smooth.cigar(al, smooth.thresh = 60)$cigar[2], "200M")
+    expect_identical(smooth.cigar(al, smooth.thresh = 60)$cigar[2], "260M")
     expect_identical(smooth.cigar(al, smooth.thresh = 1)$cigar[1], "100M5D100M")
     ## GRangesList input is unlisted
     expect_identical(smooth.cigar(S4Vectors::split(al, al$qname))$cigar, smooth.cigar(al[order(al$qname)])$cigar)
     expect_error(smooth.cigar(GenomicRanges::GRanges("1", IRanges::IRanges(1, 10))), "qname")
+})
+
+test_that("smooth.cigar keeps reference coordinates through alignments2gw (toy cigars)", {
+    mk = function(cig, start) {
+        g = GenomicRanges::GRanges("1", IRanges::IRanges(start, width = GenomicAlignments::cigarWidthAlongReferenceSpace(cig)), strand = "+")
+        g$qname = "r"; g$cigar = cig; g$flag = 0L; g$qwidth = GenomicAlignments::cigarWidthAlongQuerySpace(cig)
+        g
+    }
+    ## small deletion inside one run: the run keeps its 25-bp reference span
+    a = mk("5S10M5D10M5S", 100)
+    sm = smooth.cigar(a, 50)
+    expect_identical(sm$cigar, "5S25M5S")
+    g = gUtils::grl.unlist(quiet(alignments2gw(sm, verbose = FALSE))$grl)
+    expect_identical(c(BiocGenerics::start(g), BiocGenerics::end(g)), c(100L, 124L))
+    ## a 60-bp deletion splits the alignment: both segments, incl. the second one's START, stay on the reference
+    a = mk("20M5D20M60D40M", 1000)
+    sm = smooth.cigar(a, 50)
+    expect_identical(sm$cigar, "45M60D40M")
+    g = gUtils::grl.unlist(quiet(alignments2gw(sm, verbose = FALSE))$grl)
+    expect_identical(BiocGenerics::start(g), c(1000L, 1105L))
+    expect_identical(BiocGenerics::end(g), c(1044L, 1144L))
 })
 
 ## ---- get.readL ----
@@ -362,7 +384,9 @@ test_that("build_events(mc.events=) keeps the input order and matches the sequen
 test_that("utilities are identical to matools", {
     skip_if_no_matools()
     al = toy_alns()
-    for (th in c(1, 5, 50, 100)) expect_identical(smooth.cigar(al, th), mt("smooth.cigar")(al, th))
+    ## smooth.cigar deliberately differs from matools (reference span instead of query width preserved);
+    ## it agrees wherever no small I/D is merged
+    expect_identical(smooth.cigar(al, 1), mt("smooth.cigar")(al, 1))
     expect_identical(get.readL(al), mt("get.readL")(al))
     expect_identical(jaccard(1:7, 4:12), mt("jac")(1:7, 4:12))
     bp = toy_bp(rep("1", 9), c(1000, 1010, 1020, 7000, 7010, 7020, 50000, 90000, 91000))
