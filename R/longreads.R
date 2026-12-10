@@ -855,6 +855,12 @@ build_events <- function(events, pairs.dt, cfg, manifest_name = "pairs.rds", for
     .one <- function(i) build_event(events$pair[i], events$ev.id[i], pairs.dt, cfg, force = force)
     if (mc.events > 1) {
         res <- parallel::mclapply(seq_len(nrow(events)), .one, mc.cores = mc.events)    # keeps input order
+        ## a worker that dies returns NULL, which rbindlist() would silently drop: rerun those here
+        dead <- which(vapply(res, is.null, logical(1)))
+        if (length(dead)) {
+            message(length(dead), " parallel build_event job(s) returned no result; rerunning sequentially")
+            res[dead] <- lapply(dead, function(i) try(.one(i), silent = TRUE))
+        }
         bad <- vapply(res, inherits, logical(1), what = "try-error")
         if (any(bad)) stop("build_event failed for event(s) ", paste(which(bad), collapse = ", "), ": ", res[[which(bad)[1]]])
     } else {
