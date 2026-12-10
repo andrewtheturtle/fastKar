@@ -13,7 +13,8 @@ compare_kars_data(
   OUTDIR,
   NSAMP = 1000,
   PAD = 50,
-  seed = NULL
+  seed = NULL,
+  support.th = 1e-12
 )
 }
 \arguments{
@@ -34,9 +35,14 @@ compare_kars_data(
 \item{PAD}{(default = 50) bp tolerance for ALT-junction-spanning reads}
 
 \item{seed}{(default = NULL) if not NULL, set.seed(seed) right before the sampled-read null distribution}
+
+\item{support.th}{(default = 1e-12) probability above which a word counts as produced by a karyotype; words a
+karyotype does not produce only get the background pseudocount (1e-10 counts, i.e. ~1e-16 after normalising)}
 }
 \value{
-one-row data.table of scalar summaries (comp.llr, samp.* means/sds, error_rate, N.mapped, ...)
+one-row data.table of scalar summaries (comp.llr, samp.* means/sds, error_rate, N.mapped, ...);
+N.mapped = number of observed reads whose word karyotype a or b produces (probability > support.th), the
+size of each sampled read set
 }
 \description{
 Computes the log-likelihood ratio of two ranked karyotypes of a built event, the most differentiating / least informative / ALT-spanning reads and a sampled-read null distribution of the LLR. Saves the full result to OUTDIR and returns a summary row.
