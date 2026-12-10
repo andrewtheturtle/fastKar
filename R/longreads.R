@@ -854,7 +854,8 @@ build_event <- function(pr, eid, pairs.dt, cfg, force = FALSE) {
 build_events <- function(events, pairs.dt, cfg, manifest_name = "pairs.rds", force = FALSE, mc.events = 1) {
     .one <- function(i) build_event(events$pair[i], events$ev.id[i], pairs.dt, cfg, force = force)
     if (mc.events > 1) {
-        res <- parallel::mclapply(seq_len(nrow(events)), .one, mc.cores = mc.events)    # keeps input order
+        res <- parallel::mclapply(seq_len(nrow(events)), .one, mc.cores = mc.events,
+                                  mc.preschedule = FALSE)    # one fork per event: errors are attributed to the right event; keeps input order
         ## a worker that dies returns NULL, which rbindlist() would silently drop: rerun those here
         dead <- which(vapply(res, is.null, logical(1)))
         if (length(dead)) {
