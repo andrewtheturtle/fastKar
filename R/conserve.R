@@ -514,12 +514,13 @@ estimate.depthratio = function(hic, gg = NULL, mask = NULL, ploidy = 2, purity =
     b[, keep := chr %in% chrs & masked < (end - start + 1) / 2][, masked := NULL][]
 }
 
-# S, T (contact ends) of a map on 10 kb bins b (id, chr, keep, quiet)
-.map_ends = function(hic, b, chrs, res = 1e4, chunk = 5e7){
-    keep = b$keep; quiet = b$quiet; cid = match(b$chr, chrs); S = Tq = 0
+# S, T (contact ends) of a map on 10 kb bins b (id, chr, keep, quiet); per_bin: also E = contact ends of each bin counted in S (its contacts with other kept bins)
+.map_ends = function(hic, b, chrs, res = 1e4, chunk = 5e7, per_bin = FALSE){
+    keep = b$keep; quiet = b$quiet; cid = match(b$chr, chrs); S = Tq = 0; E = if (per_bin) numeric(nrow(b))
     add = function(i, j, v){
         k = keep[i] & keep[j] & i != j; S <<- S + 2 * sum(v[k])
         Tq <<- Tq + 2 * sum(v[k & quiet[i] & quiet[j] & cid[i] != cid[j]])
+        if (per_bin && any(k)){ r = rowsum(c(v[k], v[k]), c(i[k], j[k])); u = as.integer(rownames(r)); E[u] <<- E[u] + r[, 1] }  # each pixel: one end on each bin
     }
     if (tools::file_ext(hic) == 'hic'){
         cl = strawr::readHicChroms(hic); sel = match(chrs, sub('^chr', '', cl$name)); nm = cl$name[sel]
@@ -538,7 +539,7 @@ estimate.depthratio = function(hic, gg = NULL, mask = NULL, ploidy = 2, purity =
             add(r('bin1_id') + 1L, r('bin2_id') + 1L, as.numeric(r('count')))
         }
     }
-    list(S = S, T = Tq)
+    list(S = S, T = Tq, E = E)
 }
 
 # per 10 kb bin: share of its cis (along its reference chromosome) whose partner bin is kept; v_cis = sum over kept bins of f vr

@@ -180,12 +180,12 @@ def load_trans_roles(path):
     ro = pd.read_csv(path); b = lambda k: (ro[k].astype(str).str.upper() == 'TRUE').values
     return dict(chr=ro['chr'].values, A=b('A'), B=b('B'))
 
-def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 1024, 4096), chunk=256):
+def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 512, 1024, 2048, 4096, 8192, 16384), chunk=256):
     """NB NLL (kinf's: theta, pixel weight widthprod / median width^2, rounded counts) of the pixels amplicon bin x background bin on
     different reference chromosomes, as an incremental Term. Expected = depth / 2 [cis along the walks + conserved trans num_A num_B / Q],
     the same as expected_map(conserve=True), computed only on A x B: aux = (cis A x B bin map without depth / 2, NLL). A move changes cis only
     for copies on the walks through the two swapped rows (A and B copies on them gathered into fixed-capacity buffers, capacity by
-    lax.switch; rows in chunks to bound memory); the trans part is rebuilt every move. Bins with bin_keep False are dropped.
+    lax.switch, chosen per side; rows in chunks to bound memory); the trans part is rebuilt every move. Bins with bin_keep False are dropped.
     +inf if any tiled bin's trans budget is negative (negative trans counts; only A x B is computed, so the budgets stand for the map)."""
     import problem as pr
     K = pr.get_constants(); am = getattr(hic, 'model', 'ratio') == 'alpha'
@@ -220,8 +220,8 @@ def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 1024, 4096), chunk=256):
         mu = s * (cis + nb[Aj][:, None] * nb[Bj][None, :] / Q)
         bad = jnp.isnan(s) if am else jnp.any(nb < 0)  # model alpha: fastKar's rule (any tile); ratio: any tiled bin's budget
         return jnp.where(bad, jnp.inf, -jnp.sum(W * pr.nb_logpmf(Xj, mu, theta)))
-    cps = [(min(c, nA), min(c, nB)) for c in caps if c < max(nA, nB)] + [(nA, nB)]
-    lA, lB = jnp.asarray([c[0] for c in cps]), jnp.asarray([c[1] for c in cps])
+    capA = [c for c in caps if c < nA] + [nA]; capB = [c for c in caps if c < nB] + [nB]  # capacity per side, chosen independently (2026-12-11)
+    cps = [(a, b) for a in capA for b in capB]; lA, lB = jnp.asarray(capA), jnp.asarray(capB)
     def branch(ca, cb):
         def f(x):
             mA, mB, ko, kn, cis = x
@@ -235,7 +235,7 @@ def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 1024, 4096), chunk=256):
     def update(aux, ko, kn, i, j):
         wi, wj = ko.wid[var_a[i]], ko.wid[var_a[j]]
         mA = (ko.wid[uA] == wi) | (ko.wid[uA] == wj); mB = (ko.wid[uB] == wi) | (ko.wid[uB] == wj)
-        k = jnp.maximum(jnp.searchsorted(lA, mA.sum()), jnp.searchsorted(lB, mB.sum()))
+        k = jnp.searchsorted(lA, mA.sum()) * len(capB) + jnp.searchsorted(lB, mB.sum())
         cis = jax.lax.switch(k, br, (mA, mB, ko, kn, aux[0]))
         return cis, nll(cis, kn)
     return pr.Term(init, lambda aux: aux[1], update)
@@ -313,3 +313,53 @@ def trans_excess_nll(g, hic, roles, tile, obs, theta=2.0, caps=(256, 1024, 4096)
         k = jnp.maximum(jnp.searchsorted(lI, mI.sum()), jnp.searchsorted(lJ, mJ.sum()))
         S = aux[2] + jax.lax.switch(k, br, (mI, mJ, ko, kn)); return a[0], a[1], S, value(a[0], S, kn)
     return pr.Term(init, lambda aux: aux[3], update)
+
+def load_tile_cov(path):
+    """per-bin data coverage of the conserved tile row (one row per data bin, bins.csv order): v, kcbp (kept copy-bp), lam (one value). Written by R tile_coverage()."""
+    import pandas as pd
+    t = pd.read_csv(path); assert (t['bin'].values == np.arange(len(t))).all(), path
+    return dict(v=t['v'].values.astype(float), kcbp=t['kcbp'].values.astype(float), lam=float(t['lam'].iloc[0]))
+
+def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None, caps=(256, 512, 1024, 2048, 4096, 8192, 16384), chunk=256, info=False):
+    """conserved tile row (user, 2026-12-11; report reports/ecdna_scores_noise) as an incremental Term: lognormal score of the coverage-normalized row of
+    the tile bin a over the bins j != a (no normalization step, so the row's level is scored):
+      data   Y_aj = X_aj / (v_a v_j),   model  Yhat_aj = M_aj / (lam cn_a  lam cn_j),   NLL = sum_j (log Y_aj - log Yhat_aj)^2 / (2 sigma^2)
+    over the j with X_aj > 0. cov = load_tile_cov(tile_cov.csv) (R tile_coverage()): v = data coverage per bin in conservation units (contacts of the bin's kept
+    10 kb bins with other kept 10 kb bins, own 10 kb pixel left out; the ends estimate.alpha() fits the depth on), lam = observed ends per kept copy-bp (genome-wide),
+    cn = w CN per bin (the model's copy-bp). By conservation every copy-bp has the same number of contact ends whatever the walks, so neither side's coverage
+    depends on the state (the tile's included) and only the tile row M_aj = s (cis_aj + nb_a nb_j / Q) changes; M = expected_map(conserve=True) binned.
+    bins: the j scored (default: kept bins != tile with v, kcbp, cn > 0; e.g. the B bins of amp_trans_roles(), off the amplicon, keep a move from recomputing
+    amplicon x amplicon cis pairs). sigma: given, else 1.4826 MAD of the residuals at the state ref (a b vector);
+    one of the two is needed. aux = (cis tile row, amp_trans_nll's NLL (unused), value): the cis row is amp_trans_nll's incremental cis (a move recomputes the
+    copies on the two walks through the swapped rows), the trans row and the scale s are rebuilt every move (O(bins)); s does not cancel.
+    +inf if the trans budget is negative (model alpha: s nan) or Yhat_aj <= 0 on a scored bin.
+    info: return (Term, dict(sigma, bins = the j (sorted), scored = mask of the j with X_aj > 0, X = X_aj, Y = data Y_aj, pred = jitted kar -> Yhat_aj over bins))."""
+    import problem as pr
+    K = pr.get_constants(); keep = np.asarray(hic.bin_keep, bool); v, kc, lam = cov['v'], cov['kcbp'], cov['lam']; assert len(v) == hic.nbin
+    cn = np.bincount(np.asarray(hic.bin_of_tile)[np.asarray(hic.tc_tile)], weights=np.asarray(hic.tc_w), minlength=hic.nbin)
+    J = np.nonzero(keep & (np.arange(hic.nbin) != tile) & (v > 0) & (kc > 0) & (cn > 0))[0] if bins is None else np.sort(np.asarray(bins))
+    assert keep[J].all() and not (J == tile).any() and (v[J] > 0).all() and (kc[J] > 0).all() and (cn[J] > 0).all() and v[tile] > 0 and cn[tile] > 0
+    xs = np.asarray(hic.x_obs, float); Xa = xs[np.minimum(J, tile), np.maximum(J, tile)]
+    ok = np.nonzero(Xa > 0)[0]; ly = np.log(Xa[ok] / (v[tile] * v[J][ok])) + np.log(lam * cn[tile]) + np.log(lam * cn[J][ok])  # log Y + log (model coverages)
+    base = amp_trans_nll(g, hic, dict(chr=np.zeros(hic.nbin, int), A=np.arange(hic.nbin) == tile, B=np.isin(np.arange(hic.nbin), J)), caps=caps, chunk=chunk)  # cis[0] = tile x J (sorted)
+    okj = jnp.asarray(ok); lyj = jnp.asarray(ly); Jj = jnp.asarray(J); bot = jnp.asarray(hic.bin_of_tile)
+    am = hic.model == 'alpha'
+    def row(cis, kar):  # M_aj over J, and the bad-state flag
+        num, Q, s = pr.trans_model(hic, kar, K); nb = jax.ops.segment_sum(num, bot, num_segments=hic.nbin)
+        return s * (cis[0] + nb[tile] * nb[Jj] / Q), (jnp.isnan(s) if am else jnp.any(nb < 0))
+    def resid(cis, kar):
+        m, bad = row(cis, kar); e = m[okj]
+        return lyj - jnp.log(jnp.where(e > 0, e, 1.0)), bad | jnp.any(e <= 0)
+    if sigma is None:
+        assert ref is not None, 'tile_row_nll: give sigma or ref'
+        k0 = pr.kar(g, jnp.asarray(ref)); r0, bad0 = resid(base.init(k0)[0], k0); assert not bool(bad0); r0 = np.asarray(r0)
+        sigma = float(1.4826 * np.median(np.abs(r0 - np.median(r0))))
+    sig = float(sigma); assert sig > 0
+    def value(cis, kar): r, bad = resid(cis, kar); return jnp.where(bad, jnp.inf, jnp.sum(r ** 2) / (2 * sig ** 2))
+    def init(kar): a = base.init(kar); return a[0], a[1], value(a[0], kar)
+    def update(aux, ko, kn, i, j): a = base.update((aux[0], aux[1]), ko, kn, i, j); return a[0], a[1], value(a[0], kn)
+    T = pr.Term(init, lambda aux: aux[2], update)
+    if not info: return T
+    sc_ = np.zeros(len(J), bool); sc_[ok] = True
+    pred = jax.jit(lambda kar: row(base.init(kar)[0], kar)[0] / (lam * cn[tile] * lam * jnp.asarray(cn[J])))
+    return T, dict(sigma=sig, bins=J, scored=sc_, X=Xa, Y=Xa / (v[tile] * v[J]), pred=pred)

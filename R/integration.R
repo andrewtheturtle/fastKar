@@ -43,6 +43,28 @@ amp_trans_roles = function(gg,tiles,amp,mask=NULL,bg_cn=8,pad=1e6,chrs=c(1:22,'X
 	A = ok & overlapsAny(tl,nochr(amp))
 	data.table(bin=seq_along(tl)-1L,chr=match(ch,unique(ch))-1L,A=A,B=ok & !A & mx>0 & mx<bg_cn & !overlapsAny(tl,be+pad))
 }
+tile_coverage = function(gg,hic,bins,mask=NULL,chrs=c(1:22,'X')){
+	# Data coverage of the conserved tile row (kinf scores.py tile_row_nll; user, 2026-12-11; report reports/ecdna_scores_noise). Write this table as tile_cov.csv
+	# next to a prep_data_for_py() problem (bins = its bins.csv bins, in that order); kinf reads it with scores.load_tile_cov().
+	# Coverage in the units of the conservation model and of estimate.alpha(): per 10 kb bin of hic (.mcool or .hic, raw counts), its contacts with every other kept
+	# 10 kb bin (own pixel left out; kept = chrs and < half in mask, as estimate.alpha(): the ends S its depth is fit on), summed over the kept 10 kb bins whose
+	# midpoint lies in each of bins. kcbp = kept copy-bp of each bin (bp x graph node CN over its kept 10 kb bins, bp-weighted; bp outside gg's nodes CN 0).
+	# lam = observed ends per kept copy-bp over the whole genome (sum over all kept 10 kb bins of ends / of copy-bp); the model's coverage of a bin is lam x its
+	# copy-bp (conservation: every copy-bp has the same number of ends whatever the walks).
+	# Returns data.table(bin (0-based), v, kcbp, lam), one row per bin.
+	nochr = function(g) GRanges(gsub('^chr','',as.character(seqnames(g))),ranges(g))
+	b = .map_bins(hic,mask,chrs)[,quiet:=FALSE]; e = .map_ends(hic,b,chrs,per_bin=TRUE)$E
+	nd = data.table::as.data.table(gg$nodes$dt)[,.(chr=sub('^chr','',as.character(seqnames)),start,end,cn=as.numeric(cn))][is.na(cn),cn:=0]
+	bgr = GRanges(b$chr,IRanges(b$start,b$end)); o = findOverlaps(bgr,GRanges(nd$chr,IRanges(nd$start,nd$end)))
+	cbp = numeric(nrow(b)); s = tapply(as.numeric(width(pintersect(bgr[queryHits(o)],GRanges(nd$chr,IRanges(nd$start,nd$end))[subjectHits(o)])))*nd$cn[subjectHits(o)],queryHits(o),sum)
+	cbp[as.integer(names(s))] = s; k = b$keep
+	tl = nochr(if (inherits(bins,'GRanges')) bins else GRanges(bins$seqnames,IRanges(bins$start,bins$end)))
+	o = findOverlaps(GRanges(b$chr[k],IRanges((b$start[k]+b$end[k])%/%2,width=1)),tl)
+	v = numeric(length(tl)); kc = numeric(length(tl))
+	s = tapply(e[k][queryHits(o)],subjectHits(o),sum); v[as.integer(names(s))] = s
+	s = tapply(cbp[k][queryHits(o)],subjectHits(o),sum); kc[as.integer(names(s))] = s
+	data.table(bin=seq_along(tl)-1L,v=v,kcbp=kc,lam=sum(e[k])/sum(cbp[k]))
+}
 ecdna_roles = function(gg,tiles,amp,mask=NULL,amp_cn=8,min_amp_bp=5e5,pad=1e6,chrs=c(1:22,'X'),res=1e6){
 	# Per-tile roles of the ecDNA statistic (fastKar_ecdna steps 1-2), shared by fastKar_ecdna() and the kinf ecDNA score (inst/python/kinf/scores.py ecdna_score;
 	# write this table as roles.csv next to a prep_data_for_py() problem, tiles = its bins.csv bins, in that order).
