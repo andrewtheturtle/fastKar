@@ -26,7 +26,8 @@ NULL
 #' @importFrom GenomicRanges GRanges GRangesList seqnames reduce
 #' @importFrom GenomeInfoDb seqlengths
 #' @importFrom data.table CJ as.data.table copy dcast first foverlaps fread is.data.table
-#' @importFrom data.table merge.data.table rbindlist set setDT setattr setkey setkeyv setnames setorder
+#' @importFrom data.table merge.data.table rbindlist set setDT setattr setkey setkeyv setnames
+#' setorder
 #' @importFrom data.table shift uniqueN
 #' @importFrom gUtils %O% %Q% %^% dt2gr gr.chr gr.end gr.findoverlaps gr.merge gr.nochr gr.start
 #' @importFrom gUtils gr.stripstrand gr.tile gr2dt hg_seqlengths parse.gr si2gr streduce

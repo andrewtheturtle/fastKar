@@ -33,15 +33,16 @@ make_template_dat_cpp <- function(A) {
     .Call(`_fastKar_make_template_dat_cpp`, A)
 }
 
-#' Pixel-integrated Hi-C kernel between tiles of widths wa, wb at midpoint distance dist (> 0; the shorter-way distance on a
-#' circular walk of length circ_len > 0, 0 = linear). Kernel hook (simulate_map(), tests, model training).
+#' Pixel-integrated Hi-C kernel between tiles of widths wa, wb at midpoint distance dist (> 0; the
+#' shorter-way distance on a circular walk of length circ_len > 0, 0 = linear). Kernel hook
+#' (simulate_map(), tests, model training).
 forward_pixel_cpp <- function(wa, wb, dist, z, lmin, slope, maxval, maxval_density, circ_len = 0) {
     .Call(`_fastKar_forward_pixel_cpp`, wa, wb, dist, z, lmin, slope, maxval, maxval_density, circ_len)
 }
 
-#' Cumulative integrals of the Hi-C point density rho (power law below the first knot, spline, 1/d tail above maxval):
-#' F(s) = int_{s0}^{s} rho and G(s) = int_{s0}^{s} F, s0 = exp(lmin); the kernel's pixel integral is built from G.
-#' Used by conserve_model() (R/conserve.R).
+#' Cumulative integrals of the Hi-C point density rho (power law below the first knot, spline, 1/d
+#' tail above maxval): F(s) = int_{s0}^{s} rho and G(s) = int_{s0}^{s} F, s0 = exp(lmin); the
+#' kernel's pixel integral is built from G. Used by conserve_model() (R/conserve.R).
 forward_FG_cpp <- function(s, z, lmin, slope, maxval, maxval_density) {
     .Call(`_fastKar_forward_FG_cpp`, s, z, lmin, slope, maxval, maxval_density)
 }
@@ -57,7 +58,8 @@ forward_density_cpp <- function(dist, z, lmin, slope) {
 #' coordinates are the cumulative sum of the row widths (as the reference cumsum(), including its
 #' integer-overflow / NA behaviour), and every pair of local rows a <= b that both map to a target
 #' tile (orig non-NA) is simulated and lifted: a == b adds L_aa to (p, p); a < b adds L_ab to
-#' (min(p,q), max(p,q)) if p != q and 2 L_ab to (p, p) if p == q. Each walk's map is multiplied by cn[w].
+#' (min(p,q), max(p,q)) if p != q and 2 L_ab to (p, p) if p == q. Each walk's map is multiplied by
+#' cn[w].
 #'
 #' @return numeric vector over the n_ref*(n_ref+1)/2 template pixels, in pixel-id order
 forward_walks_cpp <- function(walk_ptr, orig, width, int_width, circular, cn, n_ref, z, lmin, slope, maxval, maxval_density, model, lr_denom, diagf) {
@@ -69,8 +71,9 @@ forward_assemble_cpp <- function(width, cn, acc, depth, rho, interchr) {
     .Call(`_fastKar_forward_assemble_cpp`, width, cn, acc, depth, rho, interchr)
 }
 
-#' simulate_diploid_map() cis values (Hi-C model) in pixel-id order, at depth 1: 2 * the single-copy map on
-#' same-chromosome pixels, NaN -> 0. The trans term and the depth are added by forward_assemble_cpp().
+#' simulate_diploid_map() cis values (Hi-C model) in pixel-id order, at depth 1: 2 * the
+#' single-copy map on same-chromosome pixels, NaN -> 0. The trans term and the depth are added by
+#' forward_assemble_cpp().
 forward_diploid_cpp <- function(chrom, mid, width, z, lmin, slope, maxval, maxval_density, diagf) {
     .Call(`_fastKar_forward_diploid_cpp`, chrom, mid, width, z, lmin, slope, maxval, maxval_density, diagf)
 }

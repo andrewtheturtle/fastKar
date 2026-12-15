@@ -29,110 +29,115 @@ using namespace Rcpp;
 // Linear time, no auxiliary suffix array.
 // ----------------------------------------------------------------------------
 static int booth_rotation_start(const std::vector<int>& s) {
-  const int n = (int)s.size();
-  if (n <= 1) return 0;
-  std::vector<int> s2(2 * n);
-  for (int i = 0; i < n; i++) { s2[i] = s[i]; s2[i + n] = s[i]; }
-  int i = 0, j = 1, k = 0;
-  while (i < n && j < n && k < n) {
-    int a = s2[i + k], b = s2[j + k];
-    if (a == b) {
-      k++;
-    } else if (a > b) {
-      i = i + k + 1;
-      if (i <= j) i = j + 1;
-      k = 0;
-    } else {
-      j = j + k + 1;
-      if (j <= i) j = i + 1;
-      k = 0;
-    }
-  }
-  int start = std::min(i, j);
-  if (start >= n) start -= n;
-  return start;
+	const int n = (int)s.size();
+	if (n <= 1) return 0;
+	std::vector<int> s2(2 * n);
+	for (int i = 0; i < n; i++) {
+		s2[i] = s[i];
+		s2[i + n] = s[i];
+	}
+	int i = 0, j = 1, k = 0;
+	while (i < n && j < n && k < n) {
+		int a = s2[i + k], b = s2[j + k];
+		if (a == b) {
+			k++;
+		} else if (a > b) {
+			i = i + k + 1;
+			if (i <= j) i = j + 1;
+			k = 0;
+		} else {
+			j = j + k + 1;
+			if (j <= i) j = i + 1;
+			k = 0;
+		}
+	}
+	int start = std::min(i, j);
+	if (start >= n) start -= n;
+	return start;
 }
 
 static void apply_booth_rotation(std::vector<int>& s) {
-  const int n = (int)s.size();
-  if (n <= 1) return;
-  int start = booth_rotation_start(s);
-  if (start > 0 && start < n) {
-    std::rotate(s.begin(), s.begin() + start, s.end());
-  }
+	const int n = (int)s.size();
+	if (n <= 1) return;
+	int start = booth_rotation_start(s);
+	if (start > 0 && start < n) {
+		std::rotate(s.begin(), s.begin() + start, s.end());
+	}
 }
 
 // rc(s)[i] = -s[n-1-i]
 static std::vector<int> rc_walk(const std::vector<int>& s) {
-  std::vector<int> r(s.size());
-  for (size_t i = 0; i < s.size(); i++) r[i] = -s[s.size() - 1 - i];
-  return r;
+	std::vector<int> r(s.size());
+	for (size_t i = 0; i < s.size(); i++) r[i] = -s[s.size() - 1 - i];
+	return r;
 }
 
 // Canonicalize and sort walks in the same order used by the hash below.
 static std::vector<std::pair<std::vector<int>, bool>> canonicalize_sorted_walks(
-    List snode_id, LogicalVector circular, const char* caller) {
-  const int K = snode_id.size();
-  if (K != circular.size())
-    Rcpp::stop(std::string(caller) + ": snode_id and circular have different lengths");
+	List snode_id, LogicalVector circular, const char* caller) {
+	const int K = snode_id.size();
+	if (K != circular.size())
+		Rcpp::stop(std::string(caller) + ": snode_id and circular have different lengths");
 
-  std::vector<std::pair<std::vector<int>, bool>> walks;
-  walks.reserve(K);
+	std::vector<std::pair<std::vector<int>, bool>> walks;
+	walks.reserve(K);
 
-  for (int k = 0; k < K; k++) {
-    IntegerVector iv = snode_id[k];
-    std::vector<int> w(iv.begin(), iv.end());
-    bool is_circ = (circular[k] == TRUE);
+	for (int k = 0; k < K; k++) {
+		IntegerVector iv = snode_id[k];
+		std::vector<int> w(iv.begin(), iv.end());
+		bool is_circ = (circular[k] == TRUE);
 
-    if (is_circ) {
-      std::vector<int> w_rc = rc_walk(w);
-      apply_booth_rotation(w);                 // w    = Booth(W)
-      apply_booth_rotation(w_rc);              // w_rc = Booth(rc(W))
-      walks.emplace_back((w_rc < w) ? std::move(w_rc) : std::move(w), is_circ);
-    } else {
-      std::vector<int> w_rc = rc_walk(w);
-      walks.emplace_back((w_rc < w) ? std::move(w_rc) : std::move(w), is_circ);
-    }
-  }
+		if (is_circ) {
+			std::vector<int> w_rc = rc_walk(w);
+			apply_booth_rotation(w); // w    = Booth(W)
+			apply_booth_rotation(w_rc); // w_rc = Booth(rc(W))
+			walks.emplace_back((w_rc < w) ? std::move(w_rc) : std::move(w), is_circ);
+		} else {
+			std::vector<int> w_rc = rc_walk(w);
+			walks.emplace_back((w_rc < w) ? std::move(w_rc) : std::move(w), is_circ);
+		}
+	}
 
-  std::sort(walks.begin(), walks.end(),
-    [](const std::pair<std::vector<int>, bool>& a,
-       const std::pair<std::vector<int>, bool>& b) {
-      if (a.first != b.first) return a.first < b.first;
-      return a.second < b.second;
-    });
+	std::sort(walks.begin(), walks.end(),
+		[](const std::pair<std::vector<int>, bool>& a,
+			const std::pair<std::vector<int>, bool>& b) {
+			if (a.first != b.first) return a.first < b.first;
+			return a.second < b.second;
+		});
 
-  return walks;
+	return walks;
 }
 
 // [[Rcpp::depends(Rcpp)]]
 // [[Rcpp::export]]
 List sort_snodes_cpp(List snode_id, LogicalVector circular) {
-  std::vector<std::pair<std::vector<int>, bool>> walks =
-    canonicalize_sorted_walks(snode_id, circular, "sort_snodes_cpp");
+	std::vector<std::pair<std::vector<int>, bool>> walks =
+		canonicalize_sorted_walks(snode_id, circular, "sort_snodes_cpp");
 
-  const int K = (int)walks.size();
-  List out_nodes(K);
-  LogicalVector out_circ(K);
-  for (int k = 0; k < K; k++) {
-    out_nodes[k] = IntegerVector(walks[k].first.begin(), walks[k].first.end());
-    out_circ[k] = walks[k].second;
-  }
-  return List::create(Named("nodelist") = out_nodes,
-                      Named("circ") = out_circ);
+	const int K = (int)walks.size();
+	List out_nodes(K);
+	LogicalVector out_circ(K);
+	for (int k = 0; k < K; k++) {
+		out_nodes[k] = IntegerVector(walks[k].first.begin(), walks[k].first.end());
+		out_circ[k] = walks[k].second;
+	}
+	return List::create(Named("nodelist") = out_nodes,
+		Named("circ") = out_circ);
 }
 
 // ----------------------------------------------------------------------------
 // FNV-1a 64-bit byte stream hash.
 // ----------------------------------------------------------------------------
 struct FNV1a64 {
-  uint64_t h;
-  FNV1a64() : h(0xcbf29ce484222325ULL) {}
-  void update_byte(uint8_t b) { h = (h ^ (uint64_t)b) * 0x100000001b3ULL; }
-  void update_int(int v) {
-    const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
-    for (size_t i = 0; i < sizeof(v); i++) update_byte(p[i]);
-  }
+	uint64_t h;
+	FNV1a64() : h(0xcbf29ce484222325ULL) {}
+	void update_byte(uint8_t b) {
+		h = (h ^ (uint64_t)b) * 0x100000001b3ULL;
+	}
+	void update_int(int v) {
+		const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
+		for (size_t i = 0; i < sizeof(v); i++) update_byte(p[i]);
+	}
 };
 
 // ----------------------------------------------------------------------------
@@ -142,43 +147,43 @@ struct FNV1a64 {
 // [[Rcpp::depends(Rcpp)]]
 // [[Rcpp::export]]
 std::string hash_karyotype_cpp(List snode_id, LogicalVector circular) {
-  const int K = snode_id.size();
-  if (K == 0) return std::string("0000000000000000");
-  if (K != circular.size())
-    Rcpp::stop("hash_karyotype_cpp: snode_id and circular have different lengths");
+	const int K = snode_id.size();
+	if (K == 0) return std::string("0000000000000000");
+	if (K != circular.size())
+		Rcpp::stop("hash_karyotype_cpp: snode_id and circular have different lengths");
 
-  // 1. Pull walks; canonicalize each.
-  //    Circular: pick min(Booth(W), Booth(rc(W))) over the rotation+RC orbit.
-  //    Linear:   pick min(W, rc(W)) lex.
-  std::vector<std::pair<std::vector<int>, bool>> walks =
-    canonicalize_sorted_walks(snode_id, circular, "hash_karyotype_cpp");
+	// 1. Pull walks; canonicalize each.
+	//    Circular: pick min(Booth(W), Booth(rc(W))) over the rotation+RC orbit.
+	//    Linear:   pick min(W, rc(W)) lex.
+	std::vector<std::pair<std::vector<int>, bool>> walks =
+		canonicalize_sorted_walks(snode_id, circular, "hash_karyotype_cpp");
 
-  // 2. Build doubled multiset: (walk, circ) + (rc(walk), circ).
-  std::vector<std::pair<std::vector<int>, bool>> entries;
-  entries.reserve(2 * K);
-  for (int k = 0; k < K; k++) {
-    entries.emplace_back(walks[k].first, walks[k].second);
-    entries.emplace_back(rc_walk(walks[k].first), walks[k].second);
-  }
+	// 2. Build doubled multiset: (walk, circ) + (rc(walk), circ).
+	std::vector<std::pair<std::vector<int>, bool>> entries;
+	entries.reserve(2 * K);
+	for (int k = 0; k < K; k++) {
+		entries.emplace_back(walks[k].first, walks[k].second);
+		entries.emplace_back(rc_walk(walks[k].first), walks[k].second);
+	}
 
-  // 3. Sort lex.
-  std::sort(entries.begin(), entries.end(),
-    [](const std::pair<std::vector<int>, bool>& a,
-       const std::pair<std::vector<int>, bool>& b) {
-      if (a.first != b.first) return a.first < b.first;
-      return a.second < b.second;
-    });
+	// 3. Sort lex.
+	std::sort(entries.begin(), entries.end(),
+		[](const std::pair<std::vector<int>, bool>& a,
+			const std::pair<std::vector<int>, bool>& b) {
+			if (a.first != b.first) return a.first < b.first;
+			return a.second < b.second;
+		});
 
-  // 4. Hash.
-  FNV1a64 hasher;
-  for (const auto& e : entries) {
-    hasher.update_byte(0xFE);                       // entry separator
-    hasher.update_byte(e.second ? (uint8_t)'C' : (uint8_t)'L');
-    for (int v : e.first) hasher.update_int(v);
-  }
+	// 4. Hash.
+	FNV1a64 hasher;
+	for (const auto& e : entries) {
+		hasher.update_byte(0xFE); // entry separator
+		hasher.update_byte(e.second ? (uint8_t)'C' : (uint8_t)'L');
+		for (int v : e.first) hasher.update_int(v);
+	}
 
-  // 5. Format as 16-char lowercase hex.
-  char buf[17];
-  std::snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)hasher.h);
-  return std::string(buf);
+	// 5. Format as 16-char lowercase hex.
+	char buf[17];
+	std::snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)hasher.h);
+	return std::string(buf);
 }
