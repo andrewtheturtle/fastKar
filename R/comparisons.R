@@ -141,26 +141,6 @@
 	}
 }
 
-## dense template-ordered values of a pixel table (missing and NA -> 0), or NULL if the table
-## has non-integer indices, duplicated pixels or non-double values
-.dense_values = function(d, n){
-	if (!is.list(d) || !all(c('i', 'j', 'value') %in% names(d)) || !is.double(d[['value']]))
-		return(NULL)
-	P = n * (n + 1) / 2
-	if (.is_template(d, n)){
-		v = d[['value']]
-	}else{
-		if (!is.integer(d[['i']]) || !is.integer(d[['j']])) return(NULL)
-		if (anyDuplicated(as.data.table(list(i = d[['i']], j = d[['j']])))) return(NULL)
-		idx = cmp_pix_index(d[['i']], d[['j']], as.integer(n))
-		ok = which(!is.na(idx))
-		v = numeric(P)
-		v[idx[ok]] = d[['value']][ok]
-	}
-	v[is.na(v)] = 0
-	v
-}
-
 ## gM on the template of target_gr with d's values filled in (0 elsewhere): what
 ## rebin_matrix's template join + gM() returns. NULL if d needs the reference join.
 .fill_template_gm = function(target_gr, d){
@@ -177,80 +157,6 @@
 }
 
 ## ---------------------------------------------------------------------------------------------
-
-f1score_comparemaps <- function(null_map, hyp_map, theta=2, significance = 0.05,
-	return_samples=FALSE, mask=NULL, if.diag=FALSE){
-	if (!is.null(mask)){
-		gr = null_map$gr %&% mask
-		bad.inds = gr$tile.id
-		nulldat = null_map$dat
-		hypdat = hyp_map$dat
-		nulldat[i %in% bad.inds, value:=0]
-		nulldat[j %in% bad.inds, value:=0]
-		hypdat[i %in% bad.inds, value:=0]
-		hypdat[j %in% bad.inds, value:=0]
-		null_map = gM(gr = null_map$gr, dat=nulldat)
-		hyp_map = gM(gr = hyp_map$gr, dat=dat)
-	}
-	num_samples = 4/significance
-	## fast path: draw the samples as make_noisydat() would, and score them against both maps'
-	## values directly (compdats(ss, map$dat, theta) on aligned vectors), without building
-	## tables
-	maps = list(null_map, hyp_map)
-	preps = lapply(maps, function(m){.noisy_prep(m, num_samples)})
-	raws = lapply(maps, .gm_rawdat)
-	fast = !any(vapply(preps, is.null, logical(1))) && .compdats_fast_ok(theta, FALSE, 1e8) &&
-		preps[[1]]$P == preps[[2]]$P &&
-		all(vapply(raws, function(d){.is_template(d, length(.tile_widths(maps[[1]]$gr)))},
-			logical(1)))
-	if (fast){
-		#samples to classify
-		draws = lapply(preps, function(p){.noisy_draw(p, num_samples, theta)})
-		P = preps[[1]]$P
-		# diagonal pixels left out unless if.diag (default FALSE), as compdats()
-		off = if.diag | raws[[1]][['i']] != raws[[1]][['j']]
-		y1 = raws[[1]][['value']][off]
-		y2 = raws[[2]][['value']][off]
-		likelihooddiff = lapply(seq_along(draws), function(s){
-			wp = preps[[s]]$widthprod
-			if (length(wp) > 1) wp = wp[off]
-			unlist(setNames(lapply(seq_len(num_samples), function(k){
-				x = draws[[s]][((k-1)*P+1):(k*P)][off]
-				return(sum(.compdats_values(x, y1, wp, theta, FALSE, 1e8),
-					na.rm=TRUE)-
-					sum(.compdats_values(x, y2, wp, theta, FALSE, 1e8),
-						na.rm=TRUE))
-			}), as.character(seq_len(num_samples))))
-		})
-	}else{
-		#samples to classify}
-		samples = lapply(list(null_map, hyp_map),
-			function(m){make_noisydat(m, num_samples, theta)})
-		likelihooddiff = lapply(samples, function(s){
-			unlist(lapply(s, function(ss){
-				return(compdats(ss, null_map$dat, theta,
-					if.diag=if.diag)-compdats(ss, hyp_map$dat, theta,
-					if.diag=if.diag))
-			}))
-		})
-	}
-	#bootstrap likelihood ratio cutoff by sampling from the null
-	likcutoff = unname(quantile(likelihooddiff[[1]], 1-significance))
-	reject_null = likelihooddiff[[2]] > likcutoff
-	#since hyp_samples are non-null, rejecting the null in those samples is a true positive
-	tps = sum(reject_null==TRUE)
-	#for the same reason as above, keeping the null in those samples is a false negative
-	fns = sum(reject_null==FALSE)
-	#by design, false positive rate is the significance level we choose times the number of
-	#samples
-	fps = significance*num_samples
-	f1 = 2*tps/(2*tps + fps + fns)
-	if (return_samples){
-		return(list(likelihooddiff[[1]], likelihooddiff[[2]], likcutoff))
-	} else{
-		return(f1)
-	}
-}
 
 call_gwalk_longreads = function(longreads, gwa, gwb, readL, depth){
 	longreads_aswords = unlist(lapply(longreads, function(r){paste0(r, collapse='|')}))
@@ -680,67 +586,6 @@ make_noisydat = function(map_in, nsamp=1, theta=2){
 	out.dats = split(multimap, by='map.ids')
 	#out.gms = lapply(out.dats,function(i){gM(gr=map_in$gr,dat=i)})
 	return(out.dats)
-}
-
-hic_cov = function(gm){ #get coverage from Hi-C map, at the granges in that map
-	gr = gm$gr
-	gr$tile.id=1:length(gr)
-	grdt = gr2dt(gr)
-	## fast path: per-tile sums over the dense template-ordered values, no template merge
-	v = .dense_values(.gm_rawdat(gm), length(gr))
-	if (!is.null(v)){
-		out = data.table(i = seq_len(length(gr)), sum.value = cmp_tile_cov(v, length(gr)))
-	}else{
-		temp = make_template_dat(gr)
-		dat = merge.data.table(gm$dat, temp[, .(i, j)], by=c('i', 'j'), all.y=T)
-		dat[is.na(value), value:=0]
-		out = rbind(
-			dat[, .(i, value)],
-			dat[i != j, .(i = j, value)]
-		)[, .(sum.value = sum(value)), by = i]
-	}
-	grdt = merge.data.table(grdt, out[, .(tile.id=i, cov=sum.value)], by='tile.id')
-	return(dt2gr(grdt, seqlengths = seqlengths(gm$gr)))
-}
-
-#call Hi-C loops
-callloops = function(hic, gw, depth, fdr_cut = 0.01, resolution = NULL, sim.dat = NULL, reg = NULL,
-	qqplot_path = NULL, mode='peaks'){
-	if (is.null(reg)){
-		reg = streduce(hic$gr)
-	}else{
-		hic.gr2 = hic$gr %&% reg
-		hic = hic$disjoin(hic.gr2)$agg(hic.gr2) #FIX THIS: should rebin sims, not true data
-	}
-	if (is.null(resolution)){
-		resolution = width(hic$gr[1])
-	}
-	if (is.null(sim.dat)){
-		sim.dat = forward_simulate(gw, target_region=reg, pix.size=resolution, depth=depth)
-	}
-	sim.dat = sim.dat$disjoin(hic$gr)$agg(hic$gr)
-	compdat = merge.data.table(sim.dat$dat[, .(i, j, expected=value)],
-		hic$dat[, .(i, j, measured=value)], by=c('i', 'j'), all.x=T)
-	compdat[is.na(measured), measured:=0]
-	if(mode=='peaks'){
-		compdat[, nbinom_p:=pnbinom(measured-1, size=2, mu=expected, lower.tail=F)]
-	}else if(mode=='all'){
-		compdat[, nbinom_p:=dnbinom(measured, size=2, mu=expected)]
-	}
-	compdat[, fdr:=p.adjust(nbinom_p, 'BH')]
-	compdat[, signif:=fdr<fdr_cut]
-	compdat_out = compdat[signif==T,
-		.(i, j, measured, expected, logoe=log(measured/expected), neglogp=-log(nbinom_p))]
-	compdat_out[measured==0 & expected==0, logoe:=0]
-	outlier.gm = list(gr=sim.dat$gr, dat=compdat_out[, .(i, j, logoe, neglogp)])
-	simulated = data.table(value=rnbinom(nrow(compdat), mu=compdat$expected, size=2),
-		expected=compdat$expected)
-	simulated[, nbinom_p:=pnbinom(value-1, size=2, mu=expected, lower.tail=F)]
-	if (!is.null(qqplot_path)){
-		ppdf(qq_pval(compdat$nbinom_p, exp=simulated$nbinom_p, max.x=10, max.y=10),
-			qqplot_path, width=5, height=4)
-	}
-	return(outlier.gm)
 }
 
 group_klcomp = function(gw1, gw2=NULL, target_region = NULL, hic_resolution = NULL, depth=10,

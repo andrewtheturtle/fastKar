@@ -1,5 +1,5 @@
 ## Property tests for R/graphstats.R, independent of the oracle:
-##  * local.sampling / sample.neighborhood / markov.gwalk walk sets are decompositions of the
+##  * local.sampling walk sets are decompositions of the
 ##    graph: every node is visited exactly CN times;
 ##  * edit_dist_cpp is symmetric and zero on identical inputs;
 ##  * reads_fromwalk's total multiplicity equals the number of read starts
@@ -24,12 +24,6 @@ test_that('sampled walk sets visit every node CN times', {
 		set.seed(1)
 		ls = opt('local.sampling')(fx$gg, nsteps = 5, nwalk = 3)
 		for (chain in ls) node_visits_match_cn(chain, gg, info = nm)
-		set.seed(2)
-		sn = opt('sample.neighborhood')(fx$gg, 5, return.gw = FALSE)
-		node_visits_match_cn(c(list(sn$orig_walk), sn$neighbor_walks), gg, info = nm)
-		ie = opt('gg.to.wiring')(fx$gg)$internal.edges
-		if (nrow(ie[cn > 1]))
-			node_visits_match_cn(opt('markov.gwalk')(fx$gg, 4, seed = 3), gg, info = nm)
 		## every walk set hashes consistently with its walks
 		for (w in ls[[1]])
 			expect_identical(w$hash, hash_karyotype_cpp(w$snode.id, w$circular),

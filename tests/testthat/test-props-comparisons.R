@@ -108,8 +108,7 @@ test_that('NLLs weight each pixel by its area width_i * width_j / area0', {
 		expect_equal(opt('compmaps')(o, mu, ifsum = TRUE), manual, tolerance = 1e-10)
 		expect_equal(opt('compmaps')(o, mu, ifsum = TRUE, if.diag = TRUE), manual_all,
 			tolerance = 1e-10)
-		## mask: pixels with a dropped bin are not scored (logical per bin, as
-		## bestfit_search passes it)
+		## mask: pixels with a dropped bin are not scored (logical per bin)
 		keep = rep(TRUE, length(w))
 		keep[c(1, 3)] = FALSE
 		manual_keep = -sum((lp * w[d$i] * w[d$j])[d$i != d$j & keep[d$i] &
@@ -136,19 +135,9 @@ test_that('NLLs weight each pixel by its area width_i * width_j / area0', {
 	}
 })
 
-test_that(paste0('kept_bins keeps bins less than half masked; sim_depth_ratio counts ',
-	'only kept, off-diagonal pixels'), {
+test_that('kept_bins keeps bins less than half masked', {
 	gr = GenomicRanges::GRanges('1', IRanges::IRanges(c(1, 101, 201, 301), width = 100))
 	## 49%, 50%, 100% masked
 	mk = GenomicRanges::GRanges('chr1', IRanges::IRanges(c(101, 201, 301), c(149, 250, 400)))
 	expect_identical(opt('kept_bins')(gr, mk), c(TRUE, TRUE, FALSE, FALSE))
-	for (nm in c('toy_dtrans', 'ccle_dm_local')) {
-		m = prop_maps(nm)
-		n = length(m$a$gr)
-		keep = rep(TRUE, n)
-		keep[2] = FALSE
-		tot = function(x) x$dat[i != j & keep[i] & keep[j], sum(value)]
-		expect_equal(opt('sim_depth_ratio')(m$a, list(m$b, scaled(m$b, 2), scaled(m$b, 3)),
-			keep = keep), tot(m$a) / (2 * tot(m$b)), tolerance = 1e-10)
-	}
 })

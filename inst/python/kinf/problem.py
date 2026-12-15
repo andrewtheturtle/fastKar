@@ -391,8 +391,7 @@ def kar(g, b):
 class Term(NamedTuple):
 	"""a score with an incremental form (optimize.py): init(kar) -> aux; value(aux) -> scalar;
 	update(aux, kar_old, kar_new, i, j) -> aux after swapping rows i, j of b.
-	keyed: update takes a 6th argument, a per-proposal random key (stochastic terms, e.g.
-	scores.ecdna_score_noisy).
+	keyed: update takes a 6th argument, a per-proposal random key (stochastic terms).
 	reinit: optional reinit(aux_old, kar) -> aux used at block boundaries instead of init(kar)
 	(e.g. to keep a stored random draw)."""
 	init: Callable

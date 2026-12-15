@@ -53,8 +53,8 @@ test_that(paste0('kinf scores like fastKar: its truth NLL equals compmaps() of t
 	skip_if_no_loosefix()
 	skip_if_not(kinf_available(), 'kinf Python not configured (install_kinf())')
 	data.table::setDTthreads(1)
-	## data on 300 kb bins, simulation on 100 kb tiles (as bestfit_search: simulate on the
-	## observed bins, compmaps rebins)
+	## data on 300 kb bins, simulation on 100 kb tiles (compmaps rebins onto the observed
+	## bins)
 	x = kinf_toy(pix = 1e5, sim_pix = 3e5)
 	ex = kinf_export(x)
 	wd = tempfile('kinf_cmp_')

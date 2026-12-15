@@ -69,22 +69,3 @@ IntegerVector cmp_pix_index(IntegerVector i, IntegerVector j, int n) {
 	}
 	return out;
 }
-
-// Per-tile coverage of a template-ordered value vector: cov[t] = sum over pixels with i == t
-// plus pixels with j == t and i != j. Summed in the order hic_cov()'s reference grouping uses
-// (rows with i == t in j order, then rows with j == t in i order), in double.
-// [[Rcpp::export]]
-NumericVector cmp_tile_cov(NumericVector v, int n) {
-	R_xlen_t P = (R_xlen_t)n * (n + 1) / 2;
-	if (v.size() != P) stop("value vector does not match the template");
-	NumericVector out(n);
-	double *acc = REAL(out);
-	const double *pv = REAL(v);
-	R_xlen_t r = 0;
-	for (int a = 0; a < n; ++a)
-		for (int b = a; b < n; ++b, ++r) acc[a] += pv[r];
-	r = 0;
-	for (int a = 0; a < n; ++a)
-		for (int b = a; b < n; ++b, ++r) if (b != a) acc[b] += pv[r];
-	return out;
-}

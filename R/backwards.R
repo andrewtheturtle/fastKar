@@ -83,8 +83,7 @@ prep_data_for_py <- function(gg, gm, depth, purity=1, pix.size=1e5, target_regio
 	# observed bins overlapping the target. The model is simulated on tiles = bins cut at
 	# pix.size and at node boundaries (exactly the tiles forward_simulate() uses; not at
 	# half-node boundaries), so every tile lies inside one bin, and the expected map
-	# is summed into bins before scoring (as bestfit_search() simulates on the observed bins and
-	# compmaps() rebins onto them).
+	# is summed into bins before scoring (as compmaps() rebins onto the observed bins).
 	bins = gm$gr[gm$gr %^% target_region]
 	# no seqinfo: a map's seqlengths can differ from the graph's
 	bins = GRanges(as.character(seqnames(bins)), ranges(bins))
@@ -200,101 +199,6 @@ prep_data_for_py <- function(gg, gm, depth, purity=1, pix.size=1e5, target_regio
 			auto_unbox=FALSE), paste0(write.to.folder, 'truth_gwalks.json'))
 	}
 	return(data.out)
-}
-
-bestfit_search = function(graph, hic, nsample, depth, pix.size=NULL, target_region=NULL, topk=1,
-	mc.cores=1, keep.circular=T, purity=1, verbose=F, rescale=F, if.diag=FALSE, mask=NULL,
-	trans.ratio=1, alpha=getOption('fastKar.alpha', alpha_gm12878)){
-	alpha = .resolve_alpha(alpha, missing(alpha), trans.ratio,
-		getOption('fastKar.conserve', TRUE))
-	# pixels with a bin at least half in the reference mask are not scored nor counted in the
-	# rescale (structures near masked regions cannot be resolved anyway). mask
-	# = NULL: shipped mask of the graph's build; FALSE: score every bin.
-	keep = .scoring_keep(hic$gr, mask, graph)
-	if (is.null(target_region)){
-		target_region = graph$footprint
-	}
-	if (is.null(pix.size)){
-		pix.size = median(width(hic$gr))
-	}
-	gw = sample.gwalks(graph, nsample, verbose=F, mc.cores=mc.cores,
-		keep.circular=keep.circular)
-	# simulate on the observed bins that overlap target_region: every simulated tile then lies
-	# inside one observed bin, so compmaps() sums tiles exactly instead of splitting them across
-	# bins
-	sim_region = target_region
-	if (!is.null(target_region)){
-		obs_bins = hic$gr[, c()]
-		obs_bins = obs_bins[obs_bins %^% target_region]
-		if (length(obs_bins)){sim_region = obs_bins}
-	}
-	# the tiling depends only on the graph, target and resolution: prepare it once for all
-	# candidates
-	prepped = NULL
-	if (length(gw) && !is.null(sim_region)){
-		g1 = gw[[1]]$graph
-		if (all(vapply(gw, function(w){identical(w$graph, g1)}, logical(1)))){
-			prepped = prep_for_sim(gw[[1]], sim_region, pix.size)
-		}
-	}
-	# karyotypes with negative background contacts at this background fraction are dropped
-	# (NULL)
-	simulate = function(w) tryCatch(forward_simulate(w, target_region=sim_region,
-		pix.size=pix.size, depth=depth, purity=purity, prepped=prepped,
-		trans.ratio=trans.ratio, alpha=alpha),
-		negative_trans = function(e) NULL)
-	if (verbose==F){
-		sims = mclapply(gw, simulate, mc.cores=mc.cores)
-	}else{
-		sims = pbmclapply(gw, simulate, mc.cores=mc.cores)
-	}
-	bad = vapply(sims, is.null, logical(1))
-	if (any(bad)){
-		if (all(bad))
-			stop('every sampled karyotype has negative background contacts at alpha = ',
-				signif(alpha, 3))
-		warning(sum(bad), ' of ', length(gw),
-			' sampled karyotypes dropped: negative background contacts at alpha = ',
-			signif(alpha, 3), call.=FALSE)
-		gw = gw[!bad]
-		sims = sims[!bad]
-	}
-	# The genome-wide depth estimate can be off locally, so rescale all candidates by one shared
-	# factor to the observed total. Use the median candidate total so that no single sample sets
-	# it.
-	#ratio = sum(hic$value)/median(unlist(lapply(sims,function(s){sum(s$value)})))
-	#neglogliks =
-	#unlist(mclapply(sims,function(s){compmaps(hic,s*ratio,theta=2,ifsum=T)},mc.cores=mc.cores))
-	# rescale = TRUE: one shared ratio for the whole search = observed total / median candidate
-	# total, both on the observed bins, off-diagonal pixels only unless if.diag (for regions
-	# where the genome-wide depth is off). if.diag: score the diagonal pixels too.
-	ratio = 1
-	if (rescale){
-		ratio = sim_depth_ratio(hic, sims, mc.cores=mc.cores, if.diag=if.diag, keep=keep)
-		sims = lapply(sims, function(s){s*ratio})
-	}
-	neglogliks = unlist(mclapply(sims,
-		function(s){compmaps(hic, s, theta=2, ifsum=T, if.diag=if.diag, mask=keep)},
-		mc.cores=mc.cores))
-	if (topk==-1){
-		best = order(neglogliks)
-	}else{
-		best = order(neglogliks)[1:topk]
-	}
-	return(list(true_hic = hic, kars=gw[best], nlls=neglogliks[best], sims = sims[best],
-		purity=purity, ratio=ratio, keep=keep))
-}
-
-#' Shared depth correction for a set of simulated maps: observed total / median simulated total,
-#' with every map rebinned to the observed bins first (as compmaps() does); diagonal pixels left out
-#' unless if.diag; only pixels between kept bins (keep: logical per bin of hic$gr, NULL = all).
-sim_depth_ratio = function(hic, sims, mc.cores=1, if.diag=FALSE, keep=NULL){
-	if (is.null(keep)) keep = rep(TRUE, length(hic$gr))
-	tot = function(d) d[keep[i] & keep[j] & (if.diag | i != j), sum(value, na.rm=T)]
-	obs_total = tot(rebin_matrix(hic, hic$gr)$dat)
-	sim_totals = unlist(mclapply(sims, function(s){tot(rebin_matrix(s, hic$gr)$dat)},
-		mc.cores=mc.cores))
-	obs_total/median(sim_totals)
 }
 
 # conserve.csv of a kinf export. model 'ratio' (previous): Q_out, trans_ratio, K. model 'alpha':

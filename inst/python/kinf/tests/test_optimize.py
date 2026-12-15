@@ -47,21 +47,15 @@ check(f'incremental NLL after 300 moves (rel {abs(full-inc)/abs(full):.1e})',
 
 # 3. scores
 bs = pr.random_b(g, jax.random.PRNGKey(7), 10)
-amp = [int(n) for n in g.vnodes[:3]]
-fw, fc, fe = jax.jit(sc.n_walks(g)), jax.jit(sc.n_circular(g)), jax.jit(sc.amp_entropy(g, amp))
-ok1 = ok2 = ok3 = True
+fw, fc = jax.jit(sc.n_walks(g)), jax.jit(sc.n_circular(g))
+ok1 = ok2 = True
 for b in bs:
 	wk, circ = pr.perms_to_walks(g, pr.perms_from_b(g, b))
 	k = op.kar(g, b)
 	ok1 &= int(fw(k)) == len(wk)
 	ok2 &= int(fc(k)) == int(sum(circ))
-	c = np.array([sum(abs(int(x)) in amp for x in w) for w in wk], float)
-	p = c / c.sum()
-	p = p[p > 0]
-	ok3 &= abs(float(fe(k)) + np.sum(p * np.log(p))) < 1e-10
 check('n_walks', ok1)
 check('n_circular', ok2)
-check('amp_entropy', ok3)
 
 # 4. plain scores
 for vm in (False, True):

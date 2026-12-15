@@ -17,10 +17,6 @@ cmp_pix_index <- function(i, j, n) {
     .Call(`_fastKar_cmp_pix_index`, i, j, n)
 }
 
-cmp_tile_cov <- function(v, n) {
-    .Call(`_fastKar_cmp_tile_cov`, v, n)
-}
-
 count_kmers_cpp <- function(snode_ids, circular, k) {
     .Call(`_fastKar_count_kmers_cpp`, snode_ids, circular, k)
 }

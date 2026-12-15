@@ -62,18 +62,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cmp_tile_cov
-NumericVector cmp_tile_cov(NumericVector v, int n);
-RcppExport SEXP _fastKar_cmp_tile_cov(SEXP vSEXP, SEXP nSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type v(vSEXP);
-    Rcpp::traits::input_parameter< int >::type n(nSEXP);
-    rcpp_result_gen = Rcpp::wrap(cmp_tile_cov(v, n));
-    return rcpp_result_gen;
-END_RCPP
-}
 // count_kmers_cpp
 DataFrame count_kmers_cpp(List snode_ids, LogicalVector circular, int k);
 RcppExport SEXP _fastKar_count_kmers_cpp(SEXP snode_idsSEXP, SEXP circularSEXP, SEXP kSEXP) {
@@ -306,7 +294,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_fastKar_cmp_template_match", (DL_FUNC) &_fastKar_cmp_template_match, 4},
     {"_fastKar_cmp_template_cols", (DL_FUNC) &_fastKar_cmp_template_cols, 2},
     {"_fastKar_cmp_pix_index", (DL_FUNC) &_fastKar_cmp_pix_index, 3},
-    {"_fastKar_cmp_tile_cov", (DL_FUNC) &_fastKar_cmp_tile_cov, 2},
     {"_fastKar_count_kmers_cpp", (DL_FUNC) &_fastKar_count_kmers_cpp, 3},
     {"_fastKar_make_template_dat_cpp", (DL_FUNC) &_fastKar_make_template_dat_cpp, 1},
     {"_fastKar_forward_pixel_cpp", (DL_FUNC) &_fastKar_forward_pixel_cpp, 9},

@@ -551,11 +551,11 @@ temp.calibrate = function(gg, hic, pix.size = 1e6, target.region = NULL, n_moves
 #'   (workdir/out). Default a temp folder (local) or a new folder under the config's shared run
 #'   folder (slurm).
 #' @param truth optional gWalk on gg (simulations): also scores it (gap to its NLL, exact recovery).
-#' @param topk also return the topk best distinct karyotypes visited by any chain (as
-#'   bestfit_search(topk =)): each chain keeps its 2*topk lowest-NLL states (NLLs equal to 1e-9
-#'   relative count once), merged over chains and deduplicated as karyotypes.
-#' @param rescale as bestfit_search(rescale = TRUE): multiply depth by observed total / median
-#'   expected total over random wirings (the analogue of its sampled candidates) before the search.
+#' @param topk also return the topk best distinct karyotypes visited by any chain: each chain
+#'   keeps its 2*topk lowest-NLL states (NLLs equal to 1e-9 relative count once), merged over
+#'   chains and deduplicated as karyotypes.
+#' @param rescale multiply depth by observed total / median expected total over random wirings
+#'   before the search.
 #'   TRUE = 256 random wirings, or give the number. The ratio and the depth used are in summary
 #'   (depth_ratio, depth).
 #' @param history_every record the NLL of every chain every history_every proposals (and at step 0)
