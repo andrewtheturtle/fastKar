@@ -14,10 +14,12 @@ map_reads(e.gw, e.dis, minsize = 0)
 \item{minsize}{(default = 0) minimum node width kept}
 }
 \value{
-list with \code{gw} (mapped gWalk), \code{snodes} (list of signed node ids per read) and \code{words} (list of 'a|b|c' strings per read)
+list with \code{gw} (mapped gWalk), \code{snodes} (list of signed node ids per read) and \code{words}
+(list of 'a|b|c' strings per read)
 }
 \description{
-Maps read walks onto the finer node ids of a disjoined graph (map.fine) and builds the per-read node 'words'.
+Maps read walks onto the finer node ids of a disjoined graph (map.fine) and builds the per-read
+node 'words'.
 }
 \author{
 Andrew Ma

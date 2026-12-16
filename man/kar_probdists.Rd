@@ -18,10 +18,12 @@ kar_probdists(e.kars, readLs, obs_words, minsize = 0, mc.cores = 4)
 \item{mc.cores}{(default = 4) cores}
 }
 \value{
-list with \code{plist} (per-karyotype probabilities), \code{unmapped} (count per karyotype) and \code{observed} (number of observed reads)
+list with \code{plist} (per-karyotype probabilities), \code{unmapped} (count per karyotype) and
+\code{observed} (number of observed reads)
 }
 \description{
-Computes, for each karyotype, the probability distribution of read words (readdist_probdist) and counts observed reads that were not mapped by each karyotype. Formerly \code{probdists} in matools.
+Computes, for each karyotype, the probability distribution of read words (readdist_probdist) and
+counts observed reads that were not mapped by each karyotype. Formerly \code{probdists} in matools.
 }
 \author{
 Andrew Ma

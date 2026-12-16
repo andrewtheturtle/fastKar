@@ -13,7 +13,8 @@ map.fine(gws, gg, minsize = 0, return.gw = TRUE)
 
 \item{minsize}{minimum size of a node to be included in the output}
 
-\item{return.gw}{logical, if TRUE returns a new gWalk object, if FALSE returns a list of mapped snode.id's}
+\item{return.gw}{logical, if TRUE returns a new gWalk object, if FALSE returns a list of mapped
+snode.id's}
 }
 \value{
 list of mapped snode.id's or a new gWalk object

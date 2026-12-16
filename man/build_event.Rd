@@ -21,7 +21,9 @@ build_event(pr, eid, pairs.dt, cfg, force = FALSE)
 one-row manifest data.table of output paths
 }
 \description{
-Runs event_graph, read_walk, disjoin_graph, sample_kars, map_reads, kar_probdists and score_kars for one pair/event and saves the outputs (rds files + loglik csv) in cfg$outdir. Skips if all outputs exist unless force = TRUE.
+Runs event_graph, read_walk, disjoin_graph, sample_kars, map_reads, kar_probdists and score_kars
+for one pair/event and saves the outputs (rds files + loglik csv) in cfg$outdir. Skips if all
+outputs exist unless force = TRUE.
 }
 \author{
 Andrew Ma

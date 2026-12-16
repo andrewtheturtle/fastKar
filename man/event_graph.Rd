@@ -19,7 +19,8 @@ event_graph(pr, eid, pairs.dt, ftpad = 10000)
 list with \code{e.gg} (event gGraph) and \code{e.gr} (padded footprint GRanges)
 }
 \description{
-Imports a pair's complex gGraph, disjoins it on the (padded) event footprint and returns the simplified, loosefixed event subgraph.
+Imports a pair's complex gGraph, disjoins it on the (padded) event footprint and returns the
+simplified, loosefixed event subgraph.
 }
 \author{
 Andrew Ma

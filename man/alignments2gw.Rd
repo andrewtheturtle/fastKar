@@ -11,7 +11,8 @@ alignments2gw(alignments, drop = 0, ignore.overlaps = TRUE, verbose = TRUE)
 
 \item{drop}{(default = 0) integer for dropping nodes in read space}
 
-\item{ignore.overlaps}{(default = T) logical for whether to ignore overlaps in alignments when lifting to reference}
+\item{ignore.overlaps}{(default = T) logical for whether to ignore overlaps in alignments when
+lifting to reference}
 
 \item{verbose}{(default = T)}
 }
@@ -19,7 +20,8 @@ alignments2gw(alignments, drop = 0, ignore.overlaps = TRUE, verbose = TRUE)
 gWalk object with nodes and edges lifted to reference coordinates
 }
 \description{
-taken from alignments2gg, spits out intermediate gWalk object w/ nodes + edges lifted to ref coords
+taken from alignments2gg, spits out intermediate gWalk object w/ nodes + edges lifted to ref
+coords
 }
 \author{
 Marcin Imielinski, Joe DeRose, Xiaotong Yao, Andrew Ma

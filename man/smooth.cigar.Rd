@@ -15,7 +15,8 @@ smooth.cigar(alignments = NULL, smooth.thresh = 50)
 GRanges or GRangesList of pooled reads with smoothed cigar strings
 }
 \description{
-makes a smoothed cigar by removing I's and converting D's to M's, all w/in a certain width threshold
+makes a smoothed cigar by removing I's and converting D's to M's, all w/in a certain width
+threshold
 }
 \author{
 Andrew Ma

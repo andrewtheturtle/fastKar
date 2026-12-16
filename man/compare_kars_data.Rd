@@ -33,13 +33,17 @@ compare_kars_data(
 
 \item{PAD}{(default = 50) bp tolerance for ALT-junction-spanning reads}
 
-\item{seed}{(default = NULL) if not NULL, set.seed(seed) right before the sampled-read null distribution}
+\item{seed}{(default = NULL) if not NULL, set.seed(seed) right before the sampled-read null
+distribution}
 }
 \value{
-one-row data.table of scalar summaries (comp.llr, samp.* means/sds, error_rate, N.mapped, ...)
+one-row data.table of scalar summaries (comp.llr, samp.* means/sds, error_rate, N.mapped,
+...)
 }
 \description{
-Computes the log-likelihood ratio of two ranked karyotypes of a built event, the most differentiating / least informative / ALT-spanning reads and a sampled-read null distribution of the LLR. Saves the full result to OUTDIR and returns a summary row.
+Computes the log-likelihood ratio of two ranked karyotypes of a built event, the most
+differentiating / least informative / ALT-spanning reads and a sampled-read null distribution of
+the LLR. Saves the full result to OUTDIR and returns a summary row.
 }
 \author{
 Andrew Ma

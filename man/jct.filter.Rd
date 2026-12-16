@@ -19,7 +19,8 @@ jct.filter(
 
 \item{anchors}{GRanges of width-1 breakpoints to snap onto first}
 
-\item{snap}{(default = 250) integer for maximum distance to first snap read breakpoints to anchors}
+\item{snap}{(default = 250) integer for maximum distance to first snap read breakpoints to
+anchors}
 
 \item{gap}{(default = 50) integer for largest gap size to collapse}
 
@@ -27,7 +28,8 @@ jct.filter(
 
 \item{ignore.strand}{(default = TRUE) logical for whether to ignore strand when collapsing}
 
-\item{keep.unsupported.anchors}{(default = TRUE) logical for whether to keep anchors with no snapped breakpoints}
+\item{keep.unsupported.anchors}{(default = TRUE) logical for whether to keep anchors with no
+snapped breakpoints}
 }
 \value{
 GRanges of collapsed breakpoints with support mcol

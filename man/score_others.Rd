@@ -42,7 +42,8 @@ score_others(
 list with \code{summary} (data.table), the saved file paths and \code{multi.kar.doc}
 }
 \description{
-Disjoins the event and other pairs' graphs on a common set of breakpoints, samples karyotypes for each and scores the observed reads under each.
+Disjoins the event and other pairs' graphs on a common set of breakpoints, samples karyotypes for
+each and scores the observed reads under each.
 }
 \author{
 Andrew Ma

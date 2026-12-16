@@ -19,7 +19,8 @@ score_kars(pd, e.map.words, pr, eid)
 data.table with pair, ev.id, kar, sumloglik, unmapped, observed
 }
 \description{
-Sums the log probability of the observed read words under each karyotype. Formerly \code{score} in matools (renamed to avoid BiocGenerics::score).
+Sums the log probability of the observed read words under each karyotype. Formerly \code{score} in
+matools (renamed to avoid BiocGenerics::score).
 }
 \author{
 Andrew Ma

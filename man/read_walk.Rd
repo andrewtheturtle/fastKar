@@ -19,7 +19,8 @@ read_walk(pr, e.gr, pairs.dt, pad = 50)
 list with \code{e.rs} (smoothed read GRanges) and \code{e.gw} (read gWalk)
 }
 \description{
-Reads long reads overlapping the event footprint from the tumor ONT bam, smooths their cigars and converts them to a simplified gWalk (one walk per read).
+Reads long reads overlapping the event footprint from the tumor ONT bam, smooths their cigars and
+converts them to a simplified gWalk (one walk per read).
 }
 \author{
 Andrew Ma

@@ -11,13 +11,16 @@ load_event(pr, eid, prdt)
 
 \item{eid}{event id}
 
-\item{prdt}{manifest data.table, or path to an rds of one (columns pair, ev.id, event_g, read_gws, disjoin, samp_kars, map, probdists, loglik)}
+\item{prdt}{manifest data.table, or path to an rds of one (columns pair, ev.id, event_g,
+read_gws, disjoin, samp_kars, map, probdists, loglik)}
 }
 \value{
-list with the event graph, reads, disjoined graph, karyotypes, mapping, probability dists and likelihood table
+list with the event graph, reads, disjoined graph, karyotypes, mapping, probability dists
+and likelihood table
 }
 \description{
-Loads the stored outputs of build_event for one pair/event from a manifest and checks karyotypes, probability dists and likelihoods are aligned.
+Loads the stored outputs of build_event for one pair/event from a manifest and checks karyotypes,
+probability dists and likelihoods are aligned.
 }
 \author{
 Andrew Ma

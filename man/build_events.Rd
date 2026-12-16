@@ -24,7 +24,8 @@ build_events(
 
 \item{force}{(default = FALSE) rebuild existing events}
 
-\item{mc.events}{(default = 1) number of events built in parallel (parallel::mclapply); 1 = sequential}
+\item{mc.events}{(default = 1) number of events built in parallel (parallel::mclapply); 1 =
+sequential}
 }
 \value{
 manifest data.table, rows in the order of \code{events}

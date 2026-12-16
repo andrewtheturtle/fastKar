@@ -16,7 +16,8 @@ jct.cluster(bp, gap = 50, min.support = 3L, ignore.strand = TRUE)
 \item{ignore.strand}{(default = TRUE) logical for whether to ignore strand when collapsing}
 }
 \value{
-GRanges of collapsed breakpoints with metadata col \code{support} indicating number of breakpoints supporting each collapsed breakpoint
+GRanges of collapsed breakpoints with metadata col \code{support} indicating number of
+breakpoints supporting each collapsed breakpoint
 }
 \description{
 collapse a set of breakpoints into representative cut positions

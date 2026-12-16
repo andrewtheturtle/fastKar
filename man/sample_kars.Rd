@@ -19,7 +19,8 @@ sample_kars(e.dis, n = 1000, seed = 1, freeze = TRUE)
 named list (kar_1, kar_2, ...) of sampled karyotypes
 }
 \description{
-Samples karyotypes (gWalks) from a gGraph with sample.gwalks, optionally freezing nodes that only have REF edges; deterministic given \code{seed}.
+Samples karyotypes (gWalks) from a gGraph with sample.gwalks, optionally freezing nodes that only
+have REF edges; deterministic given \code{seed}.
 }
 \author{
 Andrew Ma

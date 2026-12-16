@@ -16,10 +16,12 @@ disjoin_graph(e.gg, e.gw, snap, pad = 50)
 \item{pad}{(default = 50) gap used to cluster novel breakpoints}
 }
 \value{
-list with \code{e.dis} (disjoined gGraph) and \code{dis.bps} (GRanges of breakpoints with \code{support} and \code{anchor})
+list with \code{e.dis} (disjoined gGraph) and \code{dis.bps} (GRanges of breakpoints with \code{support}
+and \code{anchor})
 }
 \description{
-Filters read-derived ALT breakpoints against the event graph's ALT breakpoints (jct.filter), breaks the event nodes at them and fixes missing edge copy numbers.
+Filters read-derived ALT breakpoints against the event graph's ALT breakpoints (jct.filter),
+breaks the event nodes at them and fixes missing edge copy numbers.
 }
 \author{
 Andrew Ma
