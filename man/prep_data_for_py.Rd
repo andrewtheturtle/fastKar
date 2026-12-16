@@ -13,7 +13,9 @@ prep_data_for_py(
   target_region = NULL,
   write.to.folder = NULL,
   truth = NULL,
-  mask = NULL
+  mask = NULL,
+  trans.ratio = 1,
+  alpha = getOption("fastKar.alpha", alpha_gm12878)
 )
 }
 \arguments{
@@ -25,31 +27,42 @@ prep_data_for_py(
 
 \item{purity}{only 1 is supported by the Python model.}
 
-\item{pix.size}{simulation tile size (bp); tiles are cut inside the data bins, which are what is scored.}
+\item{pix.size}{simulation tile size (bp); tiles are cut inside the data bins, which are what is
+scored.}
 
-\item{target_region}{GRanges of the Hi-C fit region; the data bins of gm overlapping it are scored (bins.csv). Default
-gg$footprint. Nodes outside it are still wired.}
+\item{target_region}{GRanges of the Hi-C fit region; the data bins of gm overlapping it are
+scored (bins.csv). Default gg$footprint. Nodes outside it are still wired.}
 
 \item{write.to.folder}{folder path ending in '/'; NULL: return the tables only.}
 
-\item{truth}{optional gWalk on gg (simulations): also writes truth_gwalks.json and truth_expected.csv (the
-noiseless forward_simulate() map on the export's tiles, summed into the data bins; i, j index rows of bins.csv).
-gm_dat.csv holds the observed counts on the data bins (i, j index bins.csv rows); tiled_target.csv has each
-tile's bin.id.}
+\item{truth}{optional gWalk on gg (simulations): also writes truth_gwalks.json and
+truth_expected.csv (the noiseless forward_simulate() map on the export's tiles, summed into the
+data bins; i, j index rows of bins.csv). gm_dat.csv holds the observed counts on the data bins
+(i, j index bins.csv rows); tiled_target.csv has each tile's bin.id.}
 
-\item{mask}{reference mask for the bins' keep column (kept_bins(): less than half masked; kinf scores only pixels between kept
-bins); NULL = the shipped mask of gg's build, GRanges / .rds path, or FALSE (every bin kept)}
+\item{mask}{reference mask for the bins' keep column (kept_bins(): less than half masked; kinf
+scores only pixels between kept bins); NULL = the shipped mask of gg's build, GRanges / .rds
+path, or FALSE (every bin kept)}
+
+\item{trans.ratio}{library trans ratio (previous model; as forward_simulate(); fitted by
+estimate.depthratio() together with depth)}
+
+\item{alpha}{background fraction (fixed background fraction model; as forward_simulate(), default
+option fastKar.alpha, else 0.325); NULL / FALSE or trans.ratio != 1: previous model. Recorded
+in conserve.csv (column model).}
 }
 \value{
-named list of the exported tables (conserve.csv: Q_out of conserve_outside(), used by kinf with conserve = True).
+named list of the exported tables (conserve.csv: Q_out of conserve_outside(), trans_ratio
+and K of conserve_model(trans.ratio), used by kinf).
 }
 \description{
 Splits every node of gg into a left and a right half, gives each copy of each half-node its
-own id, fixes the junction copies to half-node copies, tiles the data bins at pix.size and at node boundaries
-(the tiles forward_simulate() uses; each tile copy sits on the half-node copy containing its centre), and
-rebins the observed map onto the data bins with rebin_matrix() (count-conserving). Nodes outside
-the target are wired like the others but get no tiles: they enter the fit only through the walk distances
-between target tiles. The only free
-choice left is, at each node with CN > 1, which left-half copy continues into which right-half copy.
-Used by infer_karyotype(); the folder is read by inst/python/kinf/problem.py (Graph.load, HiC.load).
+own id, fixes the junction copies to half-node copies, tiles the data bins at pix.size and at
+node boundaries (the tiles forward_simulate() uses; each tile copy sits on the half-node copy
+containing its centre), and rebins the observed map onto the data bins with rebin_matrix()
+(count-conserving). Nodes outside the target are wired like the others but get no tiles: they
+enter the fit only through the walk distances between target tiles. The only free
+choice left is, at each node with CN > 1, which left-half copy continues into which right-half
+copy. Used by infer_karyotype(); the folder is read by inst/python/kinf/problem.py (Graph.load,
+HiC.load).
 }

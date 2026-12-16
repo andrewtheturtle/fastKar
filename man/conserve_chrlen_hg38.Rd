@@ -3,7 +3,8 @@
 \docType{data}
 \name{conserve_chrlen_hg38}
 \alias{conserve_chrlen_hg38}
-\title{hg38 lengths of chr1-22 and X (from the GM12878 .hic the kernel was trained on): calibration genome of K}
+\title{hg38 lengths of chr1-22 and X (from the GM12878 .hic the kernel was trained on): calibration
+genome of K}
 \format{
 An object of class \code{numeric} of length 23.
 }
@@ -11,6 +12,7 @@ An object of class \code{numeric} of length 23.
 conserve_chrlen_hg38
 }
 \description{
-hg38 lengths of chr1-22 and X (from the GM12878 .hic the kernel was trained on): calibration genome of K
+hg38 lengths of chr1-22 and X (from the GM12878 .hic the kernel was trained on): calibration
+genome of K
 }
 \keyword{datasets}

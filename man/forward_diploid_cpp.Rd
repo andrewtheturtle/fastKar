@@ -2,8 +2,9 @@
 % Please edit documentation in R/RcppExports.R
 \name{forward_diploid_cpp}
 \alias{forward_diploid_cpp}
-\title{simulate_diploid_map() cis values (Hi-C model) in pixel-id order, at depth 1: 2 * the single-copy map on
-same-chromosome pixels, NaN -> 0. The trans term and the depth are added by forward_assemble_cpp().}
+\title{simulate_diploid_map() cis values (Hi-C model) in pixel-id order, at depth 1: 2 * the
+single-copy map on same-chromosome pixels, NaN -> 0. The trans term and the depth are added by
+forward_assemble_cpp().}
 \usage{
 forward_diploid_cpp(
   chrom,
@@ -18,6 +19,7 @@ forward_diploid_cpp(
 )
 }
 \description{
-simulate_diploid_map() cis values (Hi-C model) in pixel-id order, at depth 1: 2 * the single-copy map on
-same-chromosome pixels, NaN -> 0. The trans term and the depth are added by forward_assemble_cpp().
+simulate_diploid_map() cis values (Hi-C model) in pixel-id order, at depth 1: 2 * the
+single-copy map on same-chromosome pixels, NaN -> 0. The trans term and the depth are added by
+forward_assemble_cpp().
 }

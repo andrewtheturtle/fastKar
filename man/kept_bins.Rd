@@ -2,7 +2,8 @@
 % Please edit documentation in R/comparisons.R
 \name{kept_bins}
 \alias{kept_bins}
-\title{Bins kept for scoring: less than half of the bin in the reference mask (the rule of the model training and estimate.depthratio())}
+\title{Bins kept for scoring: less than half of the bin in the reference mask (the rule of the model
+training and estimate.depthratio())}
 \usage{
 kept_bins(gr, mask = NULL, build = NULL)
 }
@@ -17,5 +18,6 @@ kept_bins(gr, mask = NULL, build = NULL)
 logical, one per bin
 }
 \description{
-Bins kept for scoring: less than half of the bin in the reference mask (the rule of the model training and estimate.depthratio())
+Bins kept for scoring: less than half of the bin in the reference mask (the rule of the model
+training and estimate.depthratio())
 }

@@ -18,11 +18,11 @@ compmaps(
 )
 }
 \arguments{
-\item{mask}{NULL (score every pixel); a logical per bin of map_exp$gr (TRUE = kept) or a reference mask (GRanges / .rds
-path; kept_bins()): pixels with a dropped bin score 0}
+\item{mask}{NULL (score every pixel); a logical per bin of map_exp$gr (TRUE = kept) or a
+reference mask (GRanges / .rds path; kept_bins()): pixels with a dropped bin score 0}
 }
 \description{
-Per-pixel NB NLL (or KL) of map_exp under map_theory, both on map_exp's bins, each pixel weighted by its
-area width_i * width_j / area0. area0 defaults to the squared median bin width of map_exp, so on evenly
-spaced observed bins every weight is 1 (only partial bins differ)
+Per-pixel NB NLL (or KL) of map_exp under map_theory, both on map_exp's bins, each pixel weighted
+by its area width_i * width_j / area0. area0 defaults to the squared median bin width of map_exp,
+so on evenly spaced observed bins every weight is 1 (only partial bins differ)
 }

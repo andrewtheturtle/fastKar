@@ -12,25 +12,41 @@ simulate_diploid_map(
   if.interchr = TRUE,
   gm.out = TRUE,
   conserve = getOption("fastKar.conserve", TRUE),
-  seqlengths = NULL
+  seqlengths = NULL,
+  trans.ratio = 1,
+  alpha = getOption("fastKar.alpha", alpha_gm12878)
 )
 }
 \arguments{
-\item{tiled.target}{data.table produced by prep_for_sim(), containing at least start, end, seqnames, width, and tile.id columns}
+\item{tiled.target}{data.table produced by prep_for_sim(), containing at least start, end,
+seqnames, width, and tile.id columns}
 
 \item{if.comps}{boolean setting whether or not to simulate compartments (currently unsupported)}
 
 \item{depth}{per-haploid-copy depth, i.e. estimate.depthratio() / 2, as in simulate_walks()}
 
-\item{model}{0 (Hi-C); long-read models (model > 0) are not supported here, so forward_simulate() with purity < 1 needs model = 0}
+\item{model}{0 (Hi-C); long-read models (model > 0) are not supported here, so forward_simulate()
+with purity < 1 needs model = 0}
 
-\item{if.interchr}{boolean, whether to add the same interchromosomal/background term as simulate_walks()}
+\item{if.interchr}{boolean, whether to add the same interchromosomal/background term as
+simulate_walks()}
 
 \item{gm.out}{boolean, chooses whether to return a gMatrix or a list with gr/dat data.tables}
 
-\item{conserve}{contact-conserving trans term (reference_trans_weights() in place of CN 2); default getOption('fastKar.conserve', TRUE)}
+\item{conserve}{contact-conserving trans term (reference_trans_weights() in place of CN 2);
+default getOption('fastKar.conserve', TRUE)}
 
-\item{seqlengths}{optional chromosome lengths for the reference positions under conserve (else hg38 calibration lengths)}
+\item{seqlengths}{optional chromosome lengths for the reference positions under conserve (else
+hg38 calibration lengths)}
+
+\item{trans.ratio}{the library's trans density relative to GM12878 (R/conserve.R), as fitted by
+estimate.depthratio() together with depth; scales interchrom_density (also with conserve =
+FALSE). Default 1}
+
+\item{alpha}{background fraction of all contacts: fixed background fraction model (R/conserve.R;
+conserve and trans.ratio are then not used, depth is per copy-bp in GM12878 units). Default:
+option fastKar.alpha, else GM12878's 0.325. NULL or FALSE: the previous model, which the
+default also gives way to when trans.ratio, conserve = FALSE or model > 0 is set}
 }
 \value{
 either a gMatrix or a list with tiled target and contact data.table

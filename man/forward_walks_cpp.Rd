@@ -30,5 +30,6 @@ Walk w occupies local rows walk_ptr\link{w} .. walk_ptr\link{w+1}-1 (0-based). F
 coordinates are the cumulative sum of the row widths (as the reference cumsum(), including its
 integer-overflow / NA behaviour), and every pair of local rows a <= b that both map to a target
 tile (orig non-NA) is simulated and lifted: a == b adds L_aa to (p, p); a < b adds L_ab to
-(min(p,q), max(p,q)) if p != q and 2 L_ab to (p, p) if p == q. Each walk's map is multiplied by cn\link{w}.
+(min(p,q), max(p,q)) if p != q and 2 L_ab to (p, p) if p == q. Each walk's map is multiplied by
+cn\link{w}.
 }

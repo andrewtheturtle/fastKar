@@ -15,9 +15,10 @@ double_samelocus_pixels(dat, tiled.target)
 dat, invisibly
 }
 \description{
-On allelic graphs the h1/h2 copies of a node share coordinates, so the tiling has one tile per haplotype
-at each locus. The kernel stores contacts between tiles p != q once, on the upper-triangle pixel (p, q),
-and contacts within one tile on (p, p) with both orders counted. When p and q are summed into one bin
-(gM() disjoining, or .tiles_to_bins()), that bin's diagonal needs (p, q) twice, as (p, q) and (q, p).
-Graphs without shared tile coordinates are left untouched.
+On allelic graphs the h1/h2 copies of a node share coordinates, so the tiling has one tile per
+haplotype at each locus. The kernel stores contacts between tiles p != q once, on the
+upper-triangle pixel (p, q), and contacts within one tile on (p, p) with both orders counted.
+When p and q are summed into one bin (gM() disjoining, or .tiles_to_bins()), that bin's diagonal
+needs (p, q) twice, as (p, q) and (q, p). Graphs without shared tile coordinates are left
+untouched.
 }

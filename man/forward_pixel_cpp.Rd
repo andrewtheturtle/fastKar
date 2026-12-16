@@ -2,8 +2,9 @@
 % Please edit documentation in R/RcppExports.R
 \name{forward_pixel_cpp}
 \alias{forward_pixel_cpp}
-\title{Pixel-integrated Hi-C kernel between tiles of widths wa, wb at midpoint distance dist (> 0; the shorter-way distance on a
-circular walk of length circ_len > 0, 0 = linear). Kernel hook (simulate_map(), tests, model training).}
+\title{Pixel-integrated Hi-C kernel between tiles of widths wa, wb at midpoint distance dist (> 0; the
+shorter-way distance on a circular walk of length circ_len > 0, 0 = linear). Kernel hook
+(simulate_map(), tests, model training).}
 \usage{
 forward_pixel_cpp(
   wa,
@@ -18,6 +19,7 @@ forward_pixel_cpp(
 )
 }
 \description{
-Pixel-integrated Hi-C kernel between tiles of widths wa, wb at midpoint distance dist (> 0; the shorter-way distance on a
-circular walk of length circ_len > 0, 0 = linear). Kernel hook (simulate_map(), tests, model training).
+Pixel-integrated Hi-C kernel between tiles of widths wa, wb at midpoint distance dist (> 0; the
+shorter-way distance on a circular walk of length circ_len > 0, 0 = linear). Kernel hook
+(simulate_map(), tests, model training).
 }

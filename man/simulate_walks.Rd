@@ -2,7 +2,8 @@
 % Please edit documentation in R/forward.R
 \name{simulate_walks}
 \alias{simulate_walks}
-\title{Downstream of prep_for_sim, calculate Hi-C data in reference coordinates given sets of walks on a graph and a tiled target region}
+\title{Downstream of prep_for_sim, calculate Hi-C data in reference coordinates given sets of walks on a
+graph and a tiled target region}
 \usage{
 simulate_walks(
   walks,
@@ -15,35 +16,60 @@ simulate_walks(
   model = 0,
   if.interchr = T,
   gm.out = T,
-  conserve = getOption("fastKar.conserve", TRUE)
+  conserve = getOption("fastKar.conserve", TRUE),
+  trans.ratio = 1,
+  alpha = getOption("fastKar.alpha", alpha_gm12878)
 )
 }
 \arguments{
-\item{walks}{either a gGnome::gWalk or a list containing objects "graph" (a gGnome gGraph), "snode.id" (a list of arrays of node.ids inside "graph" in their walk order), and "circular" (an array of booleans indicating the circularity of the walks)}
+\item{walks}{either a gGnome::gWalk or a list containing objects "graph" (a gGnome gGraph),
+"snode.id" (a list of arrays of node.ids inside "graph" in their walk order), and "circular"
+(an array of booleans indicating the circularity of the walks)}
 
-\item{tiled.target}{a data.table produced by prep_for_sim(), containing target tile coordinates, tile.ids, and corresponding node.ids, as well as CN and width}
+\item{tiled.target}{a data.table produced by prep_for_sim(), containing target tile coordinates,
+tile.ids, and corresponding node.ids, as well as CN and width}
 
-\item{widthdt}{a data.table produced by prep_for_sim(), containing width data for all the nodes in the gGraph simulated here.}
+\item{widthdt}{a data.table produced by prep_for_sim(), containing width data for all the nodes
+in the gGraph simulated here.}
 
 \item{if.comps}{boolean setting whether or not to simulate compartments (defaults to FALSE)}
 
-\item{mc.cores}{accepted for compatibility (defaults to 1). The walk kernel runs single-threaded in C++, where forking over walks costs more than it saves; results do not depend on it. Parallelize over candidates instead.}
+\item{mc.cores}{accepted for compatibility (defaults to 1). The walk kernel runs single-threaded
+in C++, where forking over walks costs more than it saves; results do not depend on it.
+Parallelize over candidates instead.}
 
-\item{if.sum}{boolean deciding whether to sum the simulated Hi-C signal from all walks or whether to return a list of Hi-C maps (defaults to TRUE)}
+\item{if.sum}{boolean deciding whether to sum the simulated Hi-C signal from all walks or whether
+to return a list of Hi-C maps (defaults to TRUE)}
 
-\item{depth}{per-haploid-copy depth, i.e. estimate.depthratio() / 2 (forward_simulate() halves its depth before calling); defaults to 1}
+\item{depth}{per-haploid-copy depth, i.e. estimate.depthratio() / 2 (forward_simulate() halves
+its depth before calling); defaults to 1}
 
-\item{model}{sets whether to simulate Hi-C (model = 0) or long-read data (model = length of reads in bp)}
+\item{model}{sets whether to simulate Hi-C (model = 0) or long-read data (model = length of reads
+in bp)}
 
-\item{if.interchr}{boolean, sets whether to simulate interchromosomal contacts (default is TRUE). If if.sum = FALSE, then this is set to FALSE.}
+\item{if.interchr}{boolean, sets whether to simulate interchromosomal contacts (default is TRUE).
+If if.sum = FALSE, then this is set to FALSE.}
 
-\item{gm.out}{boolean, chooses whether to return a gMatrix or a data.table (defaults to TRUE, returning a gMatrtix)}
+\item{gm.out}{boolean, chooses whether to return a gMatrix or a data.table (defaults to TRUE,
+returning a gMatrtix)}
 
-\item{conserve}{contact-conserving trans term (trans_weights() replaces the tile CN in the trans term); default getOption('fastKar.conserve', TRUE)}
+\item{conserve}{contact-conserving trans term (trans_weights() replaces the tile CN in the trans
+term); default getOption('fastKar.conserve', TRUE)}
+
+\item{trans.ratio}{the library's trans density relative to GM12878 (R/conserve.R), as fitted by
+estimate.depthratio() together with depth; scales interchrom_density (also with conserve =
+FALSE). Default 1}
+
+\item{alpha}{background fraction of all contacts: fixed background fraction model (R/conserve.R;
+conserve and trans.ratio are then not used, depth is per copy-bp in GM12878 units). Default:
+option fastKar.alpha, else GM12878's 0.325. NULL or FALSE: the previous model, which the
+default also gives way to when trans.ratio, conserve = FALSE or model > 0 is set}
 }
 \value{
-either a gMatrix (gm.out = if.sum = T), a list of gMatrices (gm.out = T, if.sum = F), a data.table (gm.out = F, if.sum = T), or a list of data.tables (gm.out = if.sum = F)
+either a gMatrix (gm.out = if.sum = T), a list of gMatrices (gm.out = T, if.sum = F), a
+data.table (gm.out = F, if.sum = T), or a list of data.tables (gm.out = if.sum = F)
 }
 \description{
-Downstream of prep_for_sim, calculate Hi-C data in reference coordinates given sets of walks on a graph and a tiled target region
+Downstream of prep_for_sim, calculate Hi-C data in reference coordinates given sets of walks on a
+graph and a tiled target region
 }

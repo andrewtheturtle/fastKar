@@ -36,21 +36,27 @@ infer_karyotype(
   diag = FALSE,
   mask = NULL,
   python = NULL,
-  verbose = TRUE
+  verbose = TRUE,
+  trans.ratio = NULL,
+  alpha = getOption("fastKar.alpha", NULL)
 )
 }
 \arguments{
-\item{gg}{gGraph with node copy numbers (gg$nodes$dt$cn) and junction copy numbers (gg$edges$dt$cn).}
+\item{gg}{gGraph with node copy numbers (gg$nodes$dt$cn) and junction copy numbers
+(gg$edges$dt$cn).}
 
-\item{hic}{gMatrix of observed counts, or the path to an .mcool (read at the finest resolution <= pix.size). The fit
-is scored on this map's own bins (those overlapping target_region); load a finer map for a finer fit. An .mcool may
-name chromosomes 'chr1' or '1' independently of the graph (matched on reading).}
+\item{hic}{gMatrix of observed counts, or the path to an .mcool (read at the finest resolution <=
+pix.size). The fit is scored on this map's own bins (those overlapping target_region); load a
+finer map for a finer fit. An .mcool may name chromosomes 'chr1' or '1' independently of the
+graph (matched on reading).}
 
-\item{depth}{Hi-C depth (fastKar convention). Required for a gMatrix; for an .mcool, estimated with
-estimate.depthratio(hic, gg, ploidy = ploidy) when NULL (needs the mcool's 10 kb resolution; shipped reference mask).}
+\item{depth}{Hi-C depth (fastKar convention). Required for a gMatrix; for an .mcool, estimated
+with estimate.depthratio(hic, gg, ploidy = ploidy) when NULL, together with trans.ratio (needs
+the mcool's 10 kb and 1 Mb resolutions; shipped reference mask).}
 
-\item{pix.size}{simulation tile size (bp): the model is simulated on the data bins cut at pix.size and at node
-boundaries, then summed into the bins. For an .mcool it also picks the resolution read.}
+\item{pix.size}{simulation tile size (bp): the model is simulated on the data bins cut at
+pix.size and at node boundaries, then summed into the bins. For an .mcool it also picks the
+resolution read.}
 
 \item{target_region}{GRanges to fit; default: the whole graph (streduce(gg$nodes$gr)).}
 
@@ -60,67 +66,85 @@ boundaries, then summed into the bins. For an .mcool it also picks the resolutio
 
 \item{method}{'pt' (parallel tempering) or 'greedy' (all chains at T = 0).}
 
-\item{chains, steps, block, tmin, tmax, seed}{search settings: chains (= PT rungs), proposals per chain, proposals
-between temperature swaps, geometric ladder tmin..tmax, random seed.
-The defaults converge on small events (<= ~50 nodes); graphs with > 200 nodes get a warning that more
-steps may be needed.}
+\item{chains, steps, block, tmin, tmax, seed}{search settings: chains (= PT rungs), proposals per
+chain, proposals between temperature swaps, geometric ladder tmin..tmax, random seed.
+The defaults converge on small events (<= ~50 nodes); graphs with > 200 nodes get a warning
+that more steps may be needed.}
 
-\item{device}{'auto' (GPU if available, else CPU with a warning), 'gpu' (fail without one), 'cpu'.}
+\item{device}{'auto' (GPU if available, else CPU with a warning), 'gpu' (fail without one),
+'cpu'.}
 
 \item{gpu}{local backend: GPU index (sets CUDA_VISIBLE_DEVICES); NULL leaves it unset.}
 
-\item{cores}{local backend: CPU cores to pin the Python process to, e.g. 0:7. NULL: no pinning by R; the Python
-process then caps itself to FASTKAR_KINF_CORES CPUs (default 8; 0 = no cap), because each JAX process otherwise
-starts ~1000 threads and the per-user thread limit can make parallel runs fail.}
+\item{cores}{local backend: CPU cores to pin the Python process to, e.g. 0:7. NULL: no pinning by
+R; the Python process then caps itself to FASTKAR_KINF_CORES CPUs (default 8; 0 = no cap),
+because each JAX process otherwise starts ~1000 threads and the per-user thread limit can make
+parallel runs fail.}
 
 \item{backend}{'local' (run here) or 'slurm' (submit a GPU job with sbatch).}
 
-\item{slurm}{Slurm settings overriding the config defaults: partition, gres, time, mem, cpus, account, extra
-(character vector of further sbatch arguments).}
+\item{slurm}{Slurm settings overriding the config defaults: partition, gres, time, mem, cpus,
+account, extra (character vector of further sbatch arguments).}
 
-\item{wait}{slurm backend: wait for the job (sbatch --wait) and return the result; FALSE returns a kinf_job
-handle for kinf_collect().}
+\item{wait}{slurm backend: wait for the job (sbatch --wait) and return the result; FALSE returns
+a kinf_job handle for kinf_collect().}
 
-\item{workdir}{folder for the exported problem (workdir/problem) and the search output (workdir/out). Default
-a temp folder (local) or a new folder under the config's shared run folder (slurm).}
+\item{workdir}{folder for the exported problem (workdir/problem) and the search output
+(workdir/out). Default a temp folder (local) or a new folder under the config's shared run
+folder (slurm).}
 
 \item{truth}{optional gWalk on gg (simulations): also scores it (gap to its NLL, exact recovery).}
 
-\item{topk}{also return the topk best distinct karyotypes visited by any chain (as bestfit_search(topk =)):
-each chain keeps its 2*topk lowest-NLL states (NLLs equal to 1e-9 relative count once), merged over chains
-and deduplicated as karyotypes.}
+\item{topk}{also return the topk best distinct karyotypes visited by any chain: each chain
+keeps its 2*topk lowest-NLL states (NLLs equal to 1e-9 relative count once), merged over
+chains and deduplicated as karyotypes.}
 
-\item{rescale}{as bestfit_search(rescale = TRUE): multiply depth by observed total / median expected total
-over random wirings (the analogue of its sampled candidates) before the search. TRUE = 256 random wirings,
-or give the number. The ratio and the depth used are in summary (depth_ratio, depth).}
+\item{rescale}{multiply depth by observed total / median expected total over random wirings
+before the search.
+TRUE = 256 random wirings, or give the number. The ratio and the depth used are in summary
+(depth_ratio, depth).}
 
-\item{history_every}{record the NLL of every chain every history_every proposals (and at step 0) for
-convergence plots; returned as history (data.table steps, chain, T = the chain's temperature then, nll; minus
-the truth NLL when truth is given). 0: off. The best-so-far curve is cummin over chains.}
+\item{history_every}{record the NLL of every chain every history_every proposals (and at step 0)
+for convergence plots; returned as history (data.table steps, chain, T = the chain's
+temperature then, nll; minus the truth NLL when truth is given). 0: off. The best-so-far curve
+is cummin over chains.}
 
-\item{init}{warm start (e.g. a fine-resolution run from a coarse one on the same graph and target region): a
-previous infer_karyotype() result or kinf_job (its top-k karyotypes if it has them, else its best), a path to
-a best_b.npy / gwalks.json / topk.json, or a gWalk on gg. Chains take these wirings in order (round robin).}
+\item{init}{warm start (e.g. a fine-resolution run from a coarse one on the same graph and target
+region): a previous infer_karyotype() result or kinf_job (its top-k karyotypes if it has them,
+else its best), a path to a best_b.npy / gwalks.json / topk.json, or a gWalk on gg. Chains take
+these wirings in order (round robin).}
 
 \item{init_random}{with init: leave this many chains on random starts (a control).}
 
-\item{conserve}{conserved trans term (as forward_simulate(conserve =)); default getOption('fastKar.conserve', TRUE).}
+\item{conserve}{conserved trans term (as forward_simulate(conserve =)); default
+getOption('fastKar.conserve', TRUE).}
 
-\item{diag}{score the diagonal (self-)pixels too (compmaps(if.diag = TRUE)) and include them in rescale totals; default
-FALSE (2026-11-18: self-pixels are library dependent and not used for depth either).}
+\item{diag}{score the diagonal (self-)pixels too (compmaps(if.diag = TRUE)) and include them in
+rescale totals; default FALSE (self-pixels are library dependent and not used for
+depth either).}
 
-\item{mask}{pixels with a bin at least half in the reference mask are not scored nor counted in rescale totals (kept_bins());
-NULL = the shipped mask of the graph's build (hg19 / hg38 from the chr1 seqlength), a GRanges / .rds path, or FALSE (score every bin)}
+\item{mask}{pixels with a bin at least half in the reference mask are not scored nor counted in
+rescale totals (kept_bins()); NULL = the shipped mask of the graph's build (hg19 / hg38 from
+the chr1 seqlength), a GRanges / .rds path, or FALSE (score every bin)}
 
 \item{python}{kinf interpreter (default kinf_python()).}
+
+\item{trans.ratio}{previous model only: library trans ratio (as forward_simulate()). Giving it
+selects the previous model (fitted with the depth by estimate.depthratio() when depth is NULL).
+Recorded in summary.}
+
+\item{alpha}{background fraction of the fixed background fraction model (the default model): NULL
+= estimate.alpha() (with the depth, when depth is NULL; else
+0.325), a number = that, FALSE = the previous model. Recorded in summary.}
 }
 \value{
-list(gw = gWalk on gg, summary = list from summary.json, trace = data.table of the search curve
-(best and per-rung NLL per block), workdir); with topk > 1 also kars (list of gWalks, best first) and nlls;
-with history_every > 0 also history;
+list(gw = gWalk on gg, summary = list from summary.json, trace = data.table of the search
+curve (best and per-rung NLL per block), workdir); with topk > 1 also kars (list of gWalks,
+best first) and nlls; with history_every > 0 also history;
 with backend = 'slurm', wait = FALSE a kinf_job handle.
 }
 \description{
-Exports gg and the map with prep_data_for_py(), runs inst/python/kinf/cli.py (locally or as a Slurm job)
-and reads the best wiring back as a gWalk on gg. Set up the Python side once with install_kinf().
+Exports gg and the map with prep_data_for_py(), runs inst/python/kinf/cli.py (locally or as a
+Slurm job) and reads the best wiring back as a gWalk on gg. Set up the Python side once with
+install_kinf().
 }

@@ -4,15 +4,19 @@
 \alias{trans_weights}
 \title{Per-tile trans weights B of a set of walks under the conserved trans term}
 \usage{
-trans_weights(walks, tiled.target, widthdt)
+trans_weights(walks, tiled.target, widthdt, trans.ratio = 1)
 }
 \arguments{
-\item{walks}{gWalk or list(graph, snode.id, circular) as in simulate_walks(); every walk counts (also those off the target)}
+\item{walks}{gWalk or list(graph, snode.id, circular) as in simulate_walks(); every walk counts
+(also those off the target)}
 
 \item{tiled.target, widthdt}{from prep_for_sim()}
+
+\item{trans.ratio}{as conserve_model()}
 }
 \value{
-list(B = per-tile weight, replacing tiled.target$cn in the trans term; S; outside_bp = genome bp outside the graph's nodes)
+list(B = per-tile weight, replacing tiled.target$cn in the trans term; S;
+outside_bp = genome bp outside the graph's nodes)
 }
 \description{
 Per-tile trans weights B of a set of walks under the conserved trans term

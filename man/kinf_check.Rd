@@ -2,8 +2,8 @@
 % Please edit documentation in R/kinf.R
 \name{kinf_check}
 \alias{kinf_check}
-\title{Check the kinf setup: JAX devices, then a short search on the shipped self-test problem (a small simulated
-graph with a known truth) that must reach the truth NLL.}
+\title{Check the kinf setup: JAX devices, then a short search on the shipped self-test problem (a small
+simulated graph with a known truth) that must reach the truth NLL.}
 \usage{
 kinf_check(
   python = NULL,
@@ -27,6 +27,6 @@ kinf_check(
 list(ok, device, summary), invisibly.
 }
 \description{
-Check the kinf setup: JAX devices, then a short search on the shipped self-test problem (a small simulated
-graph with a known truth) that must reach the truth NLL.
+Check the kinf setup: JAX devices, then a short search on the shipped self-test problem (a small
+simulated graph with a known truth) that must reach the truth NLL.
 }

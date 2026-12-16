@@ -10,7 +10,8 @@ symmetrize(input.mat)
 \item{input.mat}{some input matrix, must be square}
 }
 \value{
-matrix of the same shape as input.mat, with same diagonal, and non-diagonal being sum of matrix and its transpose
+matrix of the same shape as input.mat, with same diagonal, and non-diagonal being sum of
+matrix and its transpose
 NOTE: could be sped up with cpp
 }
 \description{

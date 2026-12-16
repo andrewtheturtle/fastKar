@@ -14,6 +14,7 @@ numeric vector of contact densities
 }
 \description{
 The spline is trained on distances of 10 kb to 249 Mb. Below 10 kb its cubic (fmm) extrapolation
-diverges as dist -> 0 (~1e10 at 2 bp), which walks that revisit tiny nodes back to back can reach.
-Below the first knot we instead extend it as a power law with the slope at that knot (~ -1).
+diverges as dist -> 0 (~1e10 at 2 bp), which walks that revisit tiny nodes back to back can
+reach. Below the first knot we instead extend it as a power law with the slope at that knot (~
+-1).
 }

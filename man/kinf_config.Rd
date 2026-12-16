@@ -2,12 +2,12 @@
 % Please edit documentation in R/kinf.R
 \name{kinf_config}
 \alias{kinf_config}
-\title{The kinf configuration written by install_kinf() (python, envdir, build, standalone, slurm defaults), or an
-empty list.}
+\title{The kinf configuration written by install_kinf() (python, envdir, build, standalone, slurm
+defaults), or an empty list.}
 \usage{
 kinf_config()
 }
 \description{
-The kinf configuration written by install_kinf() (python, envdir, build, standalone, slurm defaults), or an
-empty list.
+The kinf configuration written by install_kinf() (python, envdir, build, standalone, slurm
+defaults), or an empty list.
 }

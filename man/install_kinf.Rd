@@ -15,21 +15,23 @@ install_kinf(
 )
 }
 \arguments{
-\item{envdir}{folder for the environment (~1 GB cpu, ~3-4 GB cuda12). It must be visible from the compute
-nodes that will run the search (a shared filesystem, not /tmp). Default tools::R_user_dir('fastKar',
-'data')/kinf.}
+\item{envdir}{folder for the environment (~1 GB cpu, ~3-4 GB cuda12). It must be visible from the
+compute nodes that will run the search (a shared filesystem, not /tmp). Default
+tools::R_user_dir('fastKar', 'data')/kinf.}
 
-\item{build}{'cuda12' (NVIDIA GPUs; needs only the driver, not a system CUDA), 'cpu', or 'auto' (cuda12 on
-Linux x86_64 when nvidia-smi works here, else cpu; pick cuda12 explicitly when installing from a login node
-for GPU compute nodes).}
+\item{build}{'cuda12' (NVIDIA GPUs; needs only the driver, not a system CUDA), 'cpu', or 'auto'
+(cuda12 on Linux x86_64 when nvidia-smi works here, else cpu; pick cuda12 explicitly when
+installing from a login node for GPU compute nodes).}
 
-\item{python}{with uv = FALSE: an existing Python >= 3.11 to build the venv from (default: python3 on PATH).}
+\item{python}{with uv = FALSE: an existing Python >= 3.11 to build the venv from (default:
+python3 on PATH).}
 
 \item{uv}{use a uv-managed standalone Python (recommended).}
 
 \item{test_gpu_job}{also run the self test as a short Slurm GPU job (uses your allocation).}
 
-\item{slurm}{Slurm defaults to store in the config (partition, gres, time, mem, cpus, account, extra).}
+\item{slurm}{Slurm defaults to store in the config (partition, gres, time, mem, cpus, account,
+extra).}
 
 \item{force}{rebuild the environment from scratch.}
 }
@@ -39,7 +41,8 @@ the config list, invisibly.
 \description{
 Builds a dedicated virtual environment with the pinned JAX/numpy/pandas versions of
 inst/python/kinf/requirements-\if{html}{\out{<build>}}.txt and records it in the kinf config file
-(tools::R_user_dir('fastKar', 'config')/kinf.json), then runs kinf_check(). By default the interpreter is a
-standalone Python fetched by uv (relocatable; runs without environment modules, e.g. in Slurm jobs); uv itself
-is downloaded into envdir/bin when it isn't on PATH. Nothing is installed into the system Python or R libraries.
+(tools::R_user_dir('fastKar', 'config')/kinf.json), then runs kinf_check(). By default the
+interpreter is a standalone Python fetched by uv (relocatable; runs without environment modules,
+e.g. in Slurm jobs); uv itself is downloaded into envdir/bin when it isn't on PATH. Nothing is
+installed into the system Python or R libraries.
 }

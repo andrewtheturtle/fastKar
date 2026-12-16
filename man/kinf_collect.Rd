@@ -10,8 +10,9 @@ kinf_collect(job)
 \item{job}{the kinf_job handle.}
 }
 \value{
-the infer_karyotype() result when the job completed; otherwise reports the state and returns the
-handle invisibly (pending/running) or stops with the tail of the Slurm log (failed).
+the infer_karyotype() result when the job completed; otherwise reports the state and
+returns the handle invisibly (pending/running) or stops with the tail of the Slurm log
+(failed).
 }
 \description{
 Collect a Slurm kinf job submitted with infer_karyotype(..., backend = 'slurm', wait = FALSE).

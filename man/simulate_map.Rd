@@ -7,11 +7,13 @@
 simulate_map(walk.dt, is.circular = FALSE, model = 0)
 }
 \arguments{
-\item{walk.dt}{data.table prepared by simulate_walks(), each row is a tile to simulate and columns are start,end,midpoints of the tile in local walk coordinates.}
+\item{walk.dt}{data.table prepared by simulate_walks(), each row is a tile to simulate and
+columns are start,end,midpoints of the tile in local walk coordinates.}
 
 \item{is.circular}{boolean indicating whether the walk is circular or not (defaults to FALSE)}
 
-\item{model}{sets whether to simulate Hi-C (model = 0) or long-read data (model = length of reads in bp)}
+\item{model}{sets whether to simulate Hi-C (model = 0) or long-read data (model = length of reads
+in bp)}
 }
 \value{
 data.table of long-format gMatrix with columns i,j,id,value
