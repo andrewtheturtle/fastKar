@@ -14,6 +14,10 @@ Usage: python cli.py PROBLEM OUT [--method pt|greedy] [--chains 16] [--steps 200
 	   [--tmin 1] [--tmax 1000] [--seed 0] [--device auto|gpu|cpu] [--truth] [--topk 1]
 	   [--rescale 0] [--history 0]
 	   [--init FILE] [--init-random 0] [--spec FILE] [--conserve 0] [--diag 0]
+--loss amplicon: topology inference (R infer_topology()): the amplicon loss L_amp of the
+contact vector of the amplicon bin (scores.amplicon_loss), read from the problem folder:
+roles.csv, bin_coverage.csv, amplicon_bin.txt, amplicon_nodes.txt; options --pilot, --adapt-steps,
+--focus-share; see run_amplicon() for the search and its outputs.
 --spec FILE: Python file defining make(g, hic) -> dict(terms=..., energy=... optional) (see
 optimize.optimize); replaces the Hi-C NLL, the problem folder then needs only
 nodes/internal_edges/external_edges (hic = None); incompatible with --rescale/--truth. CPU use is
@@ -72,6 +76,18 @@ def parse():
 	ap.add_argument('--conserve', type=int, default=1, choices=[0, 1],
 		help='1: conserved trans term (as fastKar forward_simulate(conserve = TRUE); '
 		'needs conserve.csv in the problem folder, written by prep_data_for_py()) [1]')
+	ap.add_argument('--loss', default='nll', choices=['nll', 'amplicon'],
+		help='nll: Hi-C NLL of the whole map (default); amplicon: amplicon loss of the '
+		'amplicon bin contact vector (needs the files of R infer_topology())')
+	ap.add_argument('--pilot', type=int, default=1000, metavar='N',
+		help='--loss amplicon: steps of the pilot at T = 1 that sets the ladder; 0: no '
+		'ladder, every chain at T = 1 [1000]')
+	ap.add_argument('--adapt-steps', type=int, default=100000, metavar='N',
+		help='--loss amplicon: steps after the pilot during which the ladder adapts '
+		'[100000]')
+	ap.add_argument('--focus-share', type=float, default=0.75, metavar='F',
+		help='--loss amplicon: share of proposals on amplicon nodes and nodes joined to '
+		'them [0.75]')
 	ap.add_argument('--truth', action='store_true',
 		help='also score PROBLEM/truth_gwalks.json (simulations): NLL gap and exact '
 		'recovery')
@@ -81,6 +97,10 @@ def main():
 	a = parse()
 	if a.spec and (a.rescale > 0 or a.truth or a.conserve):
 		sys.exit('error: --spec cannot be combined with --rescale, --truth or --conserve')
+	if a.loss == 'amplicon' and (a.spec or a.rescale > 0 or a.truth or a.init or
+		a.method != 'pt' or not a.conserve or a.diag):
+		sys.exit('error: --loss amplicon needs --method pt, --conserve 1 and no --spec, '
+			'--rescale, --truth, --init or --diag')
 	if a.device == 'cpu':
 		os.environ['JAX_PLATFORMS'] = 'cpu'
 	# don't grab 75% of a shared GPU
@@ -109,6 +129,8 @@ def main():
 	log(f'problem {folder}: {len(g.nodes)} node ends, {len(g.vnodes)} variable nodes' +
 		('' if hic is None else f', {hic.nbin} data bins (scored), {hic.ntile} tiles, '
 			f'{len(hic.tc_uid)} tile copies'))
+	if a.loss == 'amplicon':
+		return run_amplicon(a, g, hic, folder, log)
 	cons = bool(a.conserve)
 	dg = bool(a.diag)
 	if hic is not None and hic.model == 'alpha' and not cons:
@@ -199,6 +221,113 @@ def main():
 	log('done: ' + json.dumps({k: v for k, v in summ.items() if k in
 		('best_nll', 'gap_to_truth', 'exact_recovery', 'n_walks', 'n_circular', 'wall_s',
 			'ms_per_proposal')}))
+
+def run_amplicon(a, g, hic, folder, log):
+	"""Topology inference: search on the amplicon loss (scores.amplicon_loss) of the amplicon
+	bin's contact vector over the background bins with v, kcbp > 0; sigma = 1.4826 MAD of the
+	observed log y_ab over the scored bins. Starts: the first --chains of 8 x --chains uniformly
+	random wirings with a finite loss. Proposals: --focus-share on amplicon nodes and nodes
+	joined to them (scores.focus_weights). Search: --pilot steps of every chain at T = 1; ladder
+	of --chains rungs, geometric from 1 to 2 x (max - min loss over all chains in the pilot's
+	last 100 steps) on all but the top rung, top rung T = inf; swaps every --block steps;
+	interior ladder adapted after every swap round (optimize adapt=, nu 100, lag 10000) for
+	--adapt-steps steps after the pilot, then frozen. --pilot 0: every chain at T = 1, no
+	ladder.
+	Outputs (OUT):
+	  cold.tsv          T = 1 rows (pilot chains, then the T = 1 rung): step, chain, T, E, nll,
+	                    tile_circ (circular fraction of the amplicon bin)
+	  all.tsv           every chain, every 50th step
+	  adapt_trace.tsv   the ladder during adaptation (with a pilot)
+	  best_gwalks.json  best state (read_kinf_gwalks())
+	  best_vec.tsv      per scored bin: chr, start, end, x = n_ab, v = v_b, obs = y_ab,
+	                    pred = predicted y_ab of the best state
+	  summary.json      sigma, amplicon bin, best_E, recomputed terms, temps, pilot, optimize
+	                    summary (incl. adapt until)"""
+	import numpy as np, pandas as pd, jax, jax.numpy as jnp
+	import problem as pr, optimize as op, scores as sc
+	C, seed = a.chains, a.seed
+	amp = np.loadtxt(folder + '/amplicon_nodes.txt', dtype=int, ndmin=1)
+	roles = sc.load_trans_roles(folder + '/roles.csv')
+	ab = int(open(folder + '/amplicon_bin.txt').read())
+	cov = sc.load_bin_coverage(folder + '/bin_coverage.csv')
+	keep = np.asarray(hic.bin_keep, bool)
+	J = np.nonzero(roles['B'] & keep & (cov['v'] > 0) & (cov['kcbp'] > 0))[0]
+	_, d0 = sc.amplicon_loss(g, hic, ab, cov, bins=J, sigma=1.0, info=True)
+	ly = np.log(np.asarray(d0['Y'])[np.asarray(d0['scored'])])
+	sigma = float(1.4826 * np.median(np.abs(ly - np.median(ly))))
+	loss, d = sc.amplicon_loss(g, hic, ab, cov, bins=J, sigma=sigma, info=True)
+	log(f'amplicon loss: bins {len(J)}, scored {int(d["scored"].sum())}, sigma {sigma}')
+	terms = [loss, sc.circular_fraction(g, hic, ab)]
+	cols = ['nll', 'tile_circ']
+	def energy(v, t): return v[0]
+	os.makedirs(a.out, exist_ok=True)
+	tt = [op.as_term(t) for t in terms]
+	values = jax.jit(lambda b: [t.value(t.init(pr.kar(g, b))) for t in tt])
+	nw = sc.focus_weights(g, amp, a.focus_share)
+	f1 = jax.jit(lambda b: loss.value(loss.init(pr.kar(g, b))))
+	rb = np.asarray(pr.random_b(g, jax.random.PRNGKey(seed), 8 * C))
+	ok = [i for i in range(len(rb)) if np.isfinite(f1(jnp.asarray(rb[i])))]
+	log(f'random starts finite {len(ok)} of {len(rb)}')
+	if len(ok) < C:
+		sys.exit(f'error: only {len(ok)} of {len(rb)} random starts have a finite loss')
+	init = [rb[i] for i in ok[:C]]
+	T, r0, pil, ad = 1.0, None, None, None
+	if a.pilot > 0:
+		r0 = op.optimize(g, terms, energy=energy, T=1.0, chains=C, steps=a.pilot,
+			block=a.block, seed=seed, init=init, history_every=1,
+			log=lambda x: log(f'pilot {x}'), node_weights=nw, reinit_every=0)
+		H0 = r0['history']
+		e = H0['E'][H0['step'] > r0['t_end'] - 100]
+		e = e[np.isfinite(e)]
+		top = max(2 * float(e.max() - e.min()), 1.0 + 1e-6)
+		T = np.append(top ** (np.arange(C - 1) / (C - 2)), np.inf)
+		init = dict(b=r0['b'], rung=np.arange(C), t_end=int(r0['t_end']))
+		ad = dict(until=int(r0['t_end']) + a.adapt_steps, nu=100.0, lag=10000.0)
+		pil = dict(steps=int(r0['t_end']), spread=top / 2, best_E=float(r0['best']['E']))
+		log(f'pilot {pil} start ladder {np.round(T, 3).tolist()} adapt {ad}')
+	r = op.optimize(g, terms, energy=energy, T=T, chains=C, steps=a.steps, block=a.block,
+		seed=seed, init=init, history_every=1, log=log, node_weights=nw, adapt=ad,
+		reinit_every=0)
+	H = r['history']
+	if r0 is not None:
+		H0 = r0['history']
+		after = H['step'] > r0['t_end']
+		H = {k: np.concatenate([H0[k], H[k][after]]) for k in H}
+	def rows(q):
+		v = {c: H['values'][q, i] for i, c in enumerate(cols)}
+		return pd.DataFrame(dict(step=H['step'][q], chain=H['chain'][q], T=H['T'][q],
+			E=H['E'][q], **v))
+	rows(H['T'] == 1.0).to_csv(a.out + '/cold.tsv', sep='\t', index=False)
+	rows(H['step'] % 50 == 0).to_csv(a.out + '/all.tsv', sep='\t', index=False)
+	best = r['best']
+	if r0 is not None and r0['best']['E'] < best['E']:
+		best = r0['best']
+	if r0 is not None:
+		T = np.asarray(r['summary']['T'])
+		names = ['step'] + ['T%d' % i for i in range(C)]
+		pd.DataFrame(r['adapt_trace'], columns=names).to_csv(a.out + '/adapt_trace.tsv',
+			sep='\t', index=False)
+		log(f'final ladder {np.round(T, 3).tolist()}')
+	wk, cy = pr.perms_to_walks(g, pr.perms_from_b(g, best['b']))
+	pr.write_gwalks(a.out + '/best_gwalks.json', wk, cy)
+	kar = pr.kar(g, jnp.asarray(best['b']))
+	bins = pd.read_csv(folder + '/bins.csv', dtype={'seqnames': str}).iloc[d['bins']]
+	pd.DataFrame(dict(chr=bins.seqnames.values, start=bins.start.values, end=bins.end.values,
+		x=d['X'], v=cov['v'][d['bins']], obs=d['Y'],
+		pred=np.asarray(d['pred'](kar)))).to_csv(a.out + '/best_vec.tsv', sep='\t',
+		index=False)
+	finite = lambda x: x if np.isfinite(x) else None
+	plain = (int, float, str, list, dict, type(None))
+	summ = dict(mode='pt' if a.pilot > 0 else 'mcmc', sigma=sigma, tile=ab,
+		n_scored=int(d['scored'].sum()), best_E=float(best['E']),
+		recomputed=[finite(float(x)) for x in values(jnp.asarray(best['b']))],
+		temps=[float(x) for x in np.atleast_1d(T)], pilot=pil, steps=int(r['t_end']),
+		summary={k: (v if isinstance(v, plain) else str(v))
+			for k, v in r['summary'].items()})
+	# the top rung's T = inf: jsonlite cannot read Infinity
+	text = json.dumps(summ, indent=1).replace('Infinity', '"Inf"')
+	open(a.out + '/summary.json', 'w').write(text)
+	log(f'done: best {best["E"]:.6g}')
 
 def load_init(g, path):
 	"""warm-start wirings from a file: .npy = one b (1-D) or a stack (2-D); .json = gwalks.json

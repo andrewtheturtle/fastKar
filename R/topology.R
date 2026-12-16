@@ -1,0 +1,249 @@
+## ---- Topology inference: amplicon loss and integration calls ----
+
+#' Topology inference of an amplicon from Hi-C (manuscript: Topological inference with Hi-C
+#' fastKar).
+#'
+#' Fits the walks of gg to the coverage-normalized contact vector of the amplicon bin a (the
+#' 1 Mb bin holding the midpoint of gene) with the background bins B,
+#'   y_ab = n_ab / (v_a v_b),
+#' by searching on the amplicon loss L_amp (a lognormal NLL; sigma = 1.4826 x MAD of the
+#' observed log y_ab). Amplicon bins: kept bins overlapping a node of footprint with CN >=
+#' amplicon_cn. Background bins: kept bins with coverage > 0 and CN > 0, off footprint and off
+#' the chromosome of a. Kept: chrs, less than half in the reference mask. v_b: contacts of the
+#' bin's kept 10 kb bins with other kept 10 kb bins (.bin_coverage()).
+#'
+#' The problem is written to workdir (problem/, bin_table.tsv, centromere_nodes.tsv,
+#' inputs.rds) and reused when workdir already holds one built from the same inputs. The search
+#' (cli.py --loss amplicon, see its run_amplicon()) runs a pilot of pilot_steps at T = 1, then
+#' parallel tempering with a ladder that adapts for adapt_steps; the T = 1 rung after that is
+#' the posterior.
+#' @param gg gGraph with integer node and junction CN.
+#' @param hic .mcool path (raw counts, 1 Mb and 10 kb resolutions).
+#' @param gene GRanges of the gene that marks the amplicon (e.g. the FISH probe's gene).
+#' @param footprint GRanges of the amplification event (e.g. a gGnome event footprint).
+#' @param workdir folder for the problem; out defaults to workdir/out.
+#' @param out folder of the search output.
+#' @param amplicon_cn minimum CN of an amplicon node.
+#' @param pad junction breakends within pad of a bin make it an integration candidate
+#'   (near_breakend, used by call_integrations()).
+#' @param chrs chromosomes kept.
+#' @param mask reference mask (NULL: the shipped mask of the graph's build).
+#' @param chains,steps,block,seed search: chains (= PT rungs), proposals per chain after the
+#'   pilot, proposals between swaps, seed.
+#' @param pilot_steps steps of the pilot at T = 1; 0: every chain at T = 1, no ladder.
+#' @param adapt_steps steps after the pilot during which the ladder adapts.
+#' @param focus_share share of proposals on amplicon nodes and nodes joined to them.
+#' @param run FALSE: write the problem only.
+#' @param device,gpu,cores,python,verbose as infer_karyotype() (local backend only).
+#' @return list(walks = best gWalk, trace = T = 1 rows (step, chain, T, nll,
+#'   circular_fraction), contacts = per scored background bin (chr, start, end, x = n_ab, v =
+#'   v_b, obs = y_ab, pred = predicted y_ab of the best state), summary, bins = bin_table,
+#'   workdir, out); run = FALSE: list(bins, workdir).
+infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(workdir, 'out'),
+	amplicon_cn = 8, pad = 1e6, chrs = c(1:22, 'X'), mask = NULL, chains = 16, steps = 2e5,
+	block = 10, pilot_steps = 1000, adapt_steps = 1e5, focus_share = 0.75, seed = 0,
+	run = TRUE, device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL, python = NULL,
+	verbose = TRUE){
+	device = match.arg(device)
+	.kinf_check_graph(gg)
+	workdir = normalizePath(workdir, mustWork = FALSE)
+	out = normalizePath(out, mustWork = FALSE)
+	dir.create(workdir, recursive = TRUE, showWarnings = FALSE)
+	key = list(hic = normalizePath(hic), gene = .bare_gr(gene), footprint = .bare_gr(footprint),
+		amplicon_cn = amplicon_cn, pad = pad, chrs = as.character(chrs), mask = mask,
+		nodes = as.data.table(gg$nodes$dt)[, .(seqnames, start, end, cn)],
+		edges = as.data.table(gg$edges$dt)[, .(n1, n2, n1.side, n2.side, cn, type)])
+	f_in = file.path(workdir, 'inputs.rds')
+	old = if (file.exists(f_in)) readRDS(f_in)
+	if (is.null(old) || !identical(old$key, key)){
+		.topology_setup(gg, key, workdir, verbose)
+	} else if (verbose) message('reusing the problem in ', workdir)
+	bins = fread(file.path(workdir, 'bin_table.tsv'), colClasses = list(character = 'chr'))
+	if (!run) return(list(bins = bins, workdir = workdir))
+	py = kinf_python(python)
+	pdir = file.path(workdir, 'problem')
+	.kinf_launch(problem = pdir, workdir = workdir, python = py, out = out,
+		args = list(loss = 'amplicon', method = 'pt', chains = chains, steps = steps,
+			block = block, seed = seed, pilot = pilot_steps,
+			`adapt-steps` = adapt_steps, `focus-share` = focus_share, device = device),
+		gpu = gpu, cores = cores, verbose = verbose)
+	.read_topology(out, gg, bins, workdir)
+}
+
+# GRanges without the chr prefix, no metadata or strand
+.bare_gr = function(g){
+	GRanges(sub('^chr', '', as.character(seqnames(g))), ranges(g))
+}
+
+# Write the topology problem to workdir: problem/ (prep_data_for_py() on the amplicon and
+# background bins, plus roles.csv, bin_coverage.csv, amplicon_bin.txt, amplicon_nodes.txt),
+# bin_table.tsv (per problem bin), centromere_nodes.tsv, inputs.rds.
+.topology_setup = function(gg, key, workdir, verbose){
+	pdir = file.path(workdir, 'problem')
+	dir.create(pdir, recursive = TRUE, showWarnings = FALSE)
+	unlink(list.files(pdir, full.names = TRUE))
+	nodes = .bare_gr(gg$nodes$gr)
+	cn = gg$nodes$dt$cn
+	id = gg$nodes$dt$node.id
+	gene = key$gene
+	mid = GRanges(seqnames(gene), IRanges(round((start(gene) + end(gene))/2), width = 1))
+	gene_nodes = id[overlapsAny(nodes, mid)]
+	is_amp = overlapsAny(nodes, key$footprint) & cn >= key$amplicon_cn
+	if (!any(is_amp[overlapsAny(nodes, mid)]))
+		stop('the gene midpoint lies on no node of footprint with CN >= ', key$amplicon_cn)
+	bins = .amplicon_background_bins(gg, key$hic, nodes[is_amp], key$footprint, mid,
+		key$mask, key$pad, key$chrs)
+	target = reduce(GRanges(bins$chr, IRanges(bins$start, bins$end))[bins$A | bins$B])
+	h = .kinf_read_hic(key$hic, gg, 1e6, target, verbose = verbose)
+	invisible(prep_data_for_py(gg, h$hic, depth = h$depth, purity = 1, pix.size = 1e6,
+		target_region = target, write.to.folder = paste0(pdir, '/'), mask = key$mask,
+		trans.ratio = h$trans.ratio, alpha = h$alpha))
+	pb = fread(file.path(pdir, 'bins.csv'), colClasses = list(character = 'seqnames'))
+	pb = pb[, .(chr = sub('^chr', '', seqnames), start, end, keep = as.logical(keep))]
+	tab = bins[pb, on = .(chr, start)]
+	stopifnot(!anyNA(tab$v))
+	tab[, `:=`(bin = .I - 1L, chr_index = match(chr, unique(chr)) - 1L, i.end = NULL)]
+	tab[, B := B & keep]
+	a = tab[chr == as.character(seqnames(mid)) & start <= start(mid) & end >= start(mid), bin]
+	stopifnot(length(a) == 1, tab$A[a + 1], tab$keep[a + 1])
+	fwrite(tab[, .(bin, chr = chr_index, A, B)], file.path(pdir, 'roles.csv'))
+	fwrite(tab[, .(bin, v, kcbp, lam)], file.path(pdir, 'bin_coverage.csv'))
+	writeLines(as.character(a), file.path(pdir, 'amplicon_bin.txt'))
+	writeLines(as.character(id[is_amp]), file.path(pdir, 'amplicon_nodes.txt'))
+	tab[, amplicon_bin := bin == a]
+	fwrite(tab, file.path(workdir, 'bin_table.tsv'), sep = '\t')
+	fwrite(.centromere_nodes(gg, .graph_build(gg), gap = 1e6),
+		file.path(workdir, 'centromere_nodes.tsv'), sep = '\t')
+	saveRDS(list(key = key, depth = h$depth, alpha = h$alpha, amplicon_bin = a,
+		amplicon_nodes = id[is_amp], gene_nodes = gene_nodes),
+		file.path(workdir, 'inputs.rds'))
+	if (verbose) message('problem in ', pdir, ': amplicon bins ', sum(tab$A),
+		', background bins ', sum(tab$B), ', amplicon bin ', a)
+}
+
+# Per 1 Mb bin of hic (the mcool's own grid):
+#   kept           chrs, less than half in the reference mask (kept_bins())
+#   max_cn         maximum CN of the graph nodes in the bin
+#   near_breakend  within pad of a junction (ALT) breakend
+#   v, kcbp, lam   coverage (.bin_coverage())
+#   A              amplicon bin: kept, overlaps one of amp (amplicon nodes)
+#   B              background bin: kept, v > 0, max_cn > 0, off footprint, off the chromosome of
+#                  mid (the gene midpoint)
+.amplicon_background_bins = function(gg, hic, amp, footprint, mid, mask, pad, chrs){
+	b = .map_bins(hic, mask, chrs, res = 1e6)
+	gr = GRanges(b$chr, IRanges(b$start, b$end))
+	nodes = .bare_gr(gg$nodes$gr)
+	o = findOverlaps(gr, nodes)
+	s = tapply(gg$nodes$dt$cn[subjectHits(o)], queryHits(o), max)
+	max_cn = numeric(length(gr))
+	max_cn[as.integer(names(s))] = s
+	be = .bare_gr(unlist(gg$edges[gg$edges$dt$type == 'ALT']$grl))
+	cv = .bin_coverage(gg, hic, gr, mask, chrs)
+	tab = data.table(chr = b$chr, start = b$start, end = b$end, kept = b$keep,
+		max_cn = max_cn, near_breakend = overlapsAny(gr, be + pad), v = cv$v,
+		kcbp = cv$kcbp, lam = cv$lam)
+	tab[, A := kept & overlapsAny(gr, amp)]
+	tab[, B := kept & v > 0 & max_cn > 0 & !overlapsAny(gr, footprint) &
+		chr != as.character(seqnames(mid))]
+	tab
+}
+
+# infer_topology() result from its output folder
+.read_topology = function(out, gg, bins, workdir){
+	trace = fread(file.path(out, 'cold.tsv'))
+	trace[, E := NULL]
+	setnames(trace, 'tile_circ', 'circular_fraction')
+	contacts = fread(file.path(out, 'best_vec.tsv'), colClasses = list(character = 'chr'))
+	summary = jsonlite::read_json(file.path(out, 'summary.json'), simplifyVector = TRUE)
+	list(walks = read_kinf_gwalks(file.path(out, 'best_gwalks.json'), gg), trace = trace,
+		contacts = contacts, summary = summary, bins = bins, workdir = workdir, out = out)
+}
+
+#' Integration calls of an infer_topology() fit (manuscript Methods: Integration calls).
+#'
+#' Data peaks: n_ab ~ NB(mu = level v_b, theta), level and theta by maximum likelihood on the
+#' scored background bins not near a junction breakend; candidates = the bins near one
+#' (near_breakend); one-sided p = P(N >= n_ab), Bonferroni over the candidates at alpha;
+#' adjacent passing bins merged into sites. Simulated peaks: the same test (same level and
+#' theta) on the best state's predicted counts round(pred_b v_a v_b) (v_a = median n_ab /
+#' (y_ab v_b) over n_ab > 0). A data site remains in the simulated data if a simulated site
+#' overlaps it. Centromere filter: some walk of the best state carries both a copy of the gene
+#' and a centromere-flank node of the site's chromosome (centromere_nodes.tsv).
+#' @param fit infer_topology() result, or list(workdir, out).
+#' @param alpha family-wise level of the Bonferroni correction.
+#' @return list(sites = data sites (site, n_bins, p_adj, fit: overlapped by a simulated site),
+#'   predicted = simulated sites, surviving = data sites with a simulated site (data_site,
+#'   data_p_adj, fit_site, fit_p_adj, cen_walk), integration = per chromosome the surviving
+#'   sites passing the centromere filter (centromere, sites)).
+call_integrations = function(fit, alpha = 0.05){
+	b = fread(file.path(fit$out, 'best_vec.tsv'), colClasses = list(character = 'chr'))
+	tab = fread(file.path(fit$workdir, 'bin_table.tsv'), colClasses = list(character = 'chr'))
+	d = tab[, .(chr, start, near_breakend)][b, on = .(chr, start)]
+	stopifnot(!anyNA(d$near_breakend))
+	nc = sum(d$near_breakend)
+	bg = d[near_breakend == FALSE]
+	nf = .nb_level_fit(bg$x, bg$v)
+	va = d[x > 0, median(x/(obs*v))]
+	test = function(d){
+		d[, p := pnbinom(x - 1, size = nf[['theta']], mu = nf[['level']]*v,
+			lower.tail = FALSE)]
+		d[, p_adj := ifelse(near_breakend, pmin(1, p*nc), NA_real_)]
+		d[, sig := near_breakend & p_adj < alpha]
+		.merge_sites(d)
+	}
+	sites = test(copy(d))
+	pred = test(copy(d)[, x := round(pred*va*v)])
+	sites[, fit := nzchar(.overlapping_sites(site, pred$site))]
+	sv = sites[fit == TRUE]
+	k = lapply(sv$site, function(x) pred[nzchar(.overlapping_sites(pred$site, x))])
+	sv = data.table(data_site = sv$site, data_p_adj = signif(sv$p_adj, 2),
+		fit_site = vapply(k, function(z) paste(z$site, collapse = ', '), ''),
+		fit_p_adj = vapply(k, function(z) paste(signif(z$p_adj, 2), collapse = ', '), ''))
+	inp = readRDS(file.path(fit$workdir, 'inputs.rds'))
+	cen = fread(file.path(fit$workdir, 'centromere_nodes.tsv'),
+		colClasses = list(character = 'chr'))
+	w = jsonlite::fromJSON(file.path(fit$out, 'best_gwalks.json'), simplifyVector = FALSE)
+	wl = lapply(w$snode.ids, function(z) abs(unlist(z)))
+	copies = vapply(wl, function(id) sum(id %in% inp$gene_nodes), 0)
+	sv[, chr := sub(':.*', '', data_site)]
+	sv[, cen_walk := vapply(chr, function(ch){
+		any(copies > 0 & vapply(wl, function(id) any(id %in% cen[chr == ch, node]), TRUE))
+	}, TRUE)]
+	integration = sv[cen_walk == TRUE, .(centromere = paste0('chr', chr[1]),
+		sites = paste(data_site, collapse = ', ')), by = chr][, chr := NULL]
+	list(sites = sites, predicted = pred, surviving = sv[, chr := NULL],
+		integration = integration)
+}
+
+# ML fit of x ~ NB(mu = level E, theta)
+.nb_level_fit = function(x, E){
+	f = function(p) -sum(dnbinom(x, size = exp(p[2]), mu = exp(p[1])*E, log = TRUE))
+	o = optim(c(log(sum(x)/sum(E)), log(2)), f)
+	c(level = exp(o$par[1]), theta = exp(o$par[2]))
+}
+
+# passing bins (sig) of d merged into sites of adjacent 1 Mb bins: site ('chr:s-e', Mb),
+# n_bins, p_adj (smallest)
+.merge_sites = function(d){
+	d = d[sig == TRUE][order(chr, start)]
+	if (!nrow(d))
+		return(data.table(site = character(), n_bins = integer(), p_adj = numeric()))
+	d[, run := cumsum(c(TRUE, !(chr[-1] == chr[-.N] & diff(start) == 1e6)))]
+	d = d[, .(site = sprintf('%s:%g-%g', chr[1], (start[1] - 1)/1e6,
+		(max(start) + 1e6 - 1)/1e6), n_bins = .N, p_adj = min(p_adj)), by = run]
+	d[, run := NULL][]
+}
+
+# for each site of a ('chr:s-e'), the sites of b overlapping it (comma-separated)
+.overlapping_sites = function(a, b){
+	if (!length(b)) return(rep('', length(a)))
+	iv = function(x){
+		m = tstrsplit(x, '[:-]')
+		data.table(chr = m[[1]], s = as.numeric(m[[2]]), e = as.numeric(m[[3]]))
+	}
+	A = iv(a)
+	B = iv(b)
+	vapply(seq_along(a), function(i){
+		paste(b[B$chr == A$chr[i] & B$s <= A$e[i] & B$e >= A$s[i]], collapse = ', ')
+	}, '')
+}

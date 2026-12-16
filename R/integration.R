@@ -1,46 +1,16 @@
-amp_trans_roles = function(gg, tiles, amp, mask=NULL, bg_cn=8, pad=1e6, chrs=c(1:22, 'X'), res=1e6){
-	# Bin roles of the amplicon x background trans NLL (kinf scores.py amp_trans_nll).
-	# tiles: GRanges. amp: the amplicon nodes' ranges. A: >= 1 bp of amp. B: not A,
-	# every overlapping node has CN < bg_cn (and some CN > 0), > pad from every ALT junction
-	# breakend (any CN). Both < res / 2 masked.
-	if (is.character(mask)) mask = readRDS(mask)
-	nochr = function(g) GRanges(gsub('^chr', '', as.character(seqnames(g))), ranges(g))
-	tl = nochr(tiles)
-	nodes = nochr(gg$nodes$gr)
-	cn = gg$nodes$dt$cn
-	ch = as.character(seqnames(tl))
-	mbp = numeric(length(tl))
-	if (!is.null(mask)){
-		R = reduce(nochr(mask))
-		o = findOverlaps(tl, R)
-		s = tapply(width(pintersect(tl[queryHits(o)], R[subjectHits(o)])), queryHits(o),
-			sum)
-		mbp[as.integer(names(s))] = s
-	}
-	o = findOverlaps(tl, nodes)
-	mx = numeric(length(tl))
-	s = tapply(cn[subjectHits(o)], queryHits(o), max)
-	mx[as.integer(names(s))] = s
-	be = nochr(unlist(gg$edges[gg$edges$dt$type=='ALT']$grl))
-	ok = ch %in% as.character(chrs) & mbp<res/2
-	A = ok & overlapsAny(tl, nochr(amp))
-	data.table(bin=seq_along(tl)-1L, chr=match(ch, unique(ch))-1L, A=A,
-		B=ok & !A & mx>0 & mx<bg_cn & !overlapsAny(tl, be+pad))
-}
-tile_coverage = function(gg, hic, bins, mask=NULL, chrs=c(1:22, 'X')){
-	# Data coverage of the conserved tile row (kinf scores.py tile_row_nll; report
-	# reports/ecdna_scores_noise). Write this table as tile_cov.csv next to a
-	# prep_data_for_py() problem (bins = its bins.csv bins, in that order); kinf reads it with
-	# scores.load_tile_cov(). Coverage in the units of the conservation model and of
-	# estimate.alpha(): per 10 kb bin of hic (.mcool or .hic, raw counts), its contacts with
-	# every other kept 10 kb bin (own pixel left out; kept = chrs and < half in mask, as
-	# estimate.alpha(): the ends S its depth is fit on), summed over the kept 10 kb bins whose
-	# midpoint lies in each of bins. kcbp = kept copy-bp of each bin (bp x graph node CN over
-	# its kept 10 kb bins, bp-weighted; bp outside gg's nodes CN 0). lam = observed ends per
-	# kept copy-bp over the whole genome (sum over all kept 10 kb bins of ends / of copy-bp);
-	# the model's coverage of a bin is lam x its copy-bp (conservation: every copy-bp has the
-	# same number of ends whatever the walks). Returns data.table(bin (0-based), v, kcbp, lam),
-	# one row per bin.
+.bin_coverage = function(gg, hic, bins, mask=NULL, chrs=c(1:22, 'X')){
+	# Coverage v_i of each of bins (manuscript: coverage-normalized contact map), for the
+	# amplicon loss (kinf scores.py amplicon_loss; infer_topology() writes it as
+	# bin_coverage.csv, read by scores.load_bin_coverage()). Coverage in the units of the
+	# conservation model and of estimate.alpha(): per 10 kb bin of hic (.mcool or .hic, raw
+	# counts), its contacts with every other kept 10 kb bin (own pixel left out; kept = chrs
+	# and < half in mask, as estimate.alpha(): the ends S its depth is fit on), summed over the
+	# kept 10 kb bins whose midpoint lies in each of bins. kcbp = kept copy-bp of each bin (bp x
+	# graph node CN over its kept 10 kb bins, bp-weighted; bp outside gg's nodes CN 0). lam =
+	# observed ends per kept copy-bp over the whole genome (sum over all kept 10 kb bins of ends
+	# / of copy-bp); the model's coverage of a bin is lam x its copy-bp (conservation: every
+	# copy-bp has the same number of ends whatever the walks). Returns data.table(bin (0-based),
+	# v, kcbp, lam), one row per bin.
 	nochr = function(g) GRanges(gsub('^chr', '', as.character(seqnames(g))), ranges(g))
 	b = .map_bins(hic, mask, chrs)[, quiet:=FALSE]
 	e = .map_ends(hic, b, chrs, per_bin=TRUE)$E
@@ -67,7 +37,7 @@ tile_coverage = function(gg, hic, bins, mask=NULL, chrs=c(1:22, 'X')){
 	data.table(bin=seq_along(tl)-1L, v=v, kcbp=kc, lam=sum(e[k])/sum(cbp[k]))
 }
 centromere_bins = function(bins, build, gap=1e6, ok=NULL){
-	# Centromere-flank rows of the kinf tile row score (scores.py tile_row_nll cen=).
+	# Centromere-flank rows of the kinf amplicon loss (scores.py amplicon_loss cen=).
 	# bins: data.table/GRanges of a prep_data_for_py() problem (bins.csv order);
 	# build: 'hg19' or 'hg38' (inst/extdata/centromeres_<build>.tsv, UCSC acen bands). ok: bins
 	# allowed as rows (default all). Per chromosome and side: the nearest allowed bin lying
@@ -94,7 +64,7 @@ centromere_bins = function(bins, build, gap=1e6, ok=NULL){
 				dist=r$start-x$end)) }))
 }
 
-centromere_nodes = function(gg, build, gap=1e6, chrs=c(1:22, 'X')){
+.centromere_nodes = function(gg, build, gap=1e6, chrs=c(1:22, 'X')){
 	# Centromere-flank nodes of a graph (kinf tracks per chromosome the share
 	# of amplicon copies on walks holding one of them). Per chromosome and side, the node(s) of
 	# gg covering the point gap bp outside the acen band (inst/extdata/centromeres_<build>.tsv):

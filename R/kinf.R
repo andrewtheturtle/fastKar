@@ -300,11 +300,12 @@ kinf_check = function(python = NULL, backend = c('local', 'slurm'),
 	d
 }
 
-# Run (local) or submit (slurm) cli.py on an exported problem folder; output goes to workdir/out.
+# Run (local) or submit (slurm) cli.py on an exported problem folder; output goes to out
+# (default workdir/out); the log of a quiet local run to out.log.
 .kinf_launch = function(problem, workdir, python, args, truth = FALSE, backend = 'local',
 	slurm = list(),
-	wait = TRUE, gpu = NULL, cores = NULL, verbose = TRUE){
-	odir = file.path(workdir, 'out')
+	wait = TRUE, gpu = NULL, cores = NULL, verbose = TRUE, out = file.path(workdir, 'out')){
+	odir = out
 	cmd = c(python, file.path(kinf_dir(), 'cli.py'), problem, odir)
 	args = Filter(Negate(is.null), args)
 	for (nm in names(args))
@@ -316,7 +317,8 @@ kinf_check = function(python = NULL, backend = c('local', 'slurm'),
 			if (!is.null(gpu)) paste0('CUDA_VISIBLE_DEVICES=',
 				paste(gpu, collapse = ',')))
 		if (verbose) message('running: ', paste(cmd, collapse = ' '))
-		log = file.path(workdir, 'infer.log')
+		log = if (odir == file.path(workdir, 'out')) file.path(workdir,
+			'infer.log') else paste0(odir, '.log')
 		status = system2('env', c(envs, shQuote(cmd)), stdout = if (verbose) '' else log,
 			stderr = if (verbose) '' else log)
 		if (!identical(as.integer(status), 0L))

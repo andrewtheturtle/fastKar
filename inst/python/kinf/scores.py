@@ -33,7 +33,7 @@ def target(k, sched):
 
 def load_trans_roles(path):
 	"""per-bin roles (one row per data bin, bins.csv order): chr (chromosome index), A (amplicon
-	bin), B (background bin). Written by R amp_trans_roles()."""
+	bin), B (background bin). Written by R .amplicon_background_bins()."""
 	import pandas as pd
 	ro = pd.read_csv(path)
 	b = lambda k: (ro[k].astype(str).str.upper() == 'TRUE').values
@@ -129,39 +129,39 @@ def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 512, 1024, 2048, 4096, 81
 		return cis, nll(cis, kn)
 	return pr.Term(init, lambda aux: aux[1], update)
 
-def load_tile_cov(path):
-	"""per-bin data coverage of the conserved tile row (one row per data bin, bins.csv order):
-	v, kcbp (kept copy-bp), lam (one value). Written by R tile_coverage()."""
+def load_bin_coverage(path):
+	"""coverage v_i of each data bin (bins.csv order) in the units of the conservation model: v,
+	kcbp (kept copy-bp), lam (one value). Written by R .bin_coverage()."""
 	import pandas as pd
 	t = pd.read_csv(path)
 	assert (t['bin'].values == np.arange(len(t))).all(), path
 	return dict(v=t['v'].values.astype(float), kcbp=t['kcbp'].values.astype(float),
 		lam=float(t['lam'].iloc[0]))
 
-def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
+def amplicon_loss(g, hic, amplicon_bin, cov, bins=None, sigma=None, ref=None,
 	caps=(256, 512, 1024, 2048, 4096, 8192, 16384), chunk=256, info=False, cen=None,
 	bin_chr=None):
-	"""conserved tile row (report reports/ecdna_scores_noise) as an
-	incremental Term: lognormal score of the coverage-normalized row of the tile bin a over the
-	bins j != a (no normalization step, so the row's level is scored):
+	"""amplicon loss L_amp (manuscript Eq. top_loss) as an incremental Term: lognormal score of
+	the coverage-normalized contact vector of the amplicon bin a (amplicon_bin) over the bins
+	j != a (no normalization step, so the vector's level is scored):
 	  data   Y_aj = X_aj / (v_a v_j),
 	  model  Yhat_aj = M_aj / (lam cn_a  lam cn_j),
 	  NLL = sum_j (log Y_aj - log Yhat_aj)^2 / (2 sigma^2)
-	over the j with X_aj > 0. cov = load_tile_cov(tile_cov.csv) (R tile_coverage()): v = data
-	coverage per bin in conservation units (contacts of the bin's kept 10 kb bins with other
-	kept 10 kb bins, own 10 kb pixel left out; the ends estimate.alpha() fits the depth on), lam
-	= observed ends per kept copy-bp (genome-wide), cn = w CN per bin (the model's copy-bp). By
-	conservation every copy-bp has the same number of contact ends whatever the walks, so
-	neither side's coverage depends on the state (the tile's included) and only the tile row
-	M_aj = s (cis_aj + nb_a nb_j / Q) changes; M = expected_map(conserve=True) binned.
-	bins: the j scored (default: kept bins != tile with v, kcbp, cn > 0; e.g. the B bins of
-	amp_trans_roles(), off the amplicon, keep a move from recomputing amplicon x amplicon cis
-	pairs). sigma: given, else 1.4826 MAD of the residuals at the state ref (a b vector); one of
-	the two is needed. aux = (cis tile row, amp_trans_nll's NLL (unused), value): the cis row is
-	amp_trans_nll's incremental cis (a move recomputes the copies on the two walks through the
-	swapped rows), the trans row and the scale s are rebuilt every move (O(bins)); s does not
-	cancel. +inf if the trans budget is negative (model alpha: s nan) or Yhat_aj <= 0 on a
-	scored bin.
+	over the j with X_aj > 0. cov = load_bin_coverage(bin_coverage.csv) (R .bin_coverage()): v =
+	data coverage per bin in conservation units (contacts of the bin's kept 10 kb bins with
+	other kept 10 kb bins, own 10 kb pixel left out; the ends estimate.alpha() fits the depth
+	on), lam = observed ends per kept copy-bp (genome-wide), cn = w CN per bin (the model's
+	copy-bp). By conservation every copy-bp has the same number of contact ends whatever the
+	walks, so neither side's coverage depends on the state (a's included) and only the contact
+	vector M_aj = s (cis_aj + nb_a nb_j / Q) changes; M = expected_map(conserve=True) binned.
+	bins: the j scored (default: kept bins != a with v, kcbp, cn > 0; e.g. the background bins
+	of R .amplicon_background_bins(), off the amplicon, keep a move from recomputing amplicon x
+	amplicon cis pairs). sigma: given, else 1.4826 MAD of the residuals at the state ref (a b
+	vector); one of the two is needed. aux = (cis vector, amp_trans_nll's NLL (unused), value):
+	the cis vector is amp_trans_nll's incremental cis (a move recomputes the copies on the two
+	walks through the swapped rows), the trans row and the scale s are rebuilt every move
+	(O(bins)); s does not cancel. +inf if the trans budget is negative (model alpha: s nan) or
+	Yhat_aj <= 0 on a scored bin.
 	info: return (Term, dict(sigma, bins = the j (sorted), scored = mask of the j with X_aj > 0,
 	X = X_aj, Y = data Y_aj, pred = jitted kar -> Yhat_aj over bins)). cen:
 	extra rows c (bins, e.g. R centromere_bins(), the centromere flanks), scored the same way
@@ -171,7 +171,7 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 	(A = cen, B = those j): a move recomputes the c and j copies on the two swapped walks. info
 	then adds cen = dict(rows, cols, idx (row, col index pairs into rows / cols, the
 	cross-chromosome pairs), scored (X_cj > 0), X, Y, pred = jitted kar -> Yhat_cj).
-	cen=None: the tile row alone, as before."""
+	cen=None: the contact vector of a alone."""
 	import problem as pr
 	K = pr.get_constants()
 	keep = np.asarray(hic.bin_keep, bool)
@@ -179,19 +179,20 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 	assert len(v) == hic.nbin
 	cn = np.bincount(np.asarray(hic.bin_of_tile)[np.asarray(hic.tc_tile)],
 		weights=np.asarray(hic.tc_w), minlength=hic.nbin)
-	J = np.nonzero(keep & (np.arange(hic.nbin) != tile) & (v > 0) & (kc > 0) &
+	J = np.nonzero(keep & (np.arange(hic.nbin) != amplicon_bin) & (v > 0) & (kc > 0) &
 		(cn > 0))[0] if bins is None else np.sort(np.asarray(bins))
-	assert (keep[J].all() and not (J == tile).any() and (v[J] > 0).all() and (kc[J] > 0).all()
-		and (cn[J] > 0).all() and v[tile] > 0 and cn[tile] > 0)
+	assert (keep[J].all() and not (J == amplicon_bin).any() and (v[J] > 0).all()
+		and (kc[J] > 0).all() and (cn[J] > 0).all() and v[amplicon_bin] > 0
+		and cn[amplicon_bin] > 0)
 	xs = np.asarray(hic.x_obs, float)
-	Xa = xs[np.minimum(J, tile), np.maximum(J, tile)]
+	Xa = xs[np.minimum(J, amplicon_bin), np.maximum(J, amplicon_bin)]
 	# log Y + log (model coverages)
 	ok = np.nonzero(Xa > 0)[0]
-	ly = (np.log(Xa[ok] / (v[tile] * v[J][ok])) + np.log(lam * cn[tile])
+	ly = (np.log(Xa[ok] / (v[amplicon_bin] * v[J][ok])) + np.log(lam * cn[amplicon_bin])
 		+ np.log(lam * cn[J][ok]))
-	# cis[0] = tile x J (sorted)
+	# cis[0] = a x J (sorted)
 	base = amp_trans_nll(g, hic,
-		dict(chr=np.zeros(hic.nbin, int), A=np.arange(hic.nbin) == tile,
+		dict(chr=np.zeros(hic.nbin, int), A=np.arange(hic.nbin) == amplicon_bin,
 			B=np.isin(np.arange(hic.nbin), J)), caps=caps, chunk=chunk)
 	okj = jnp.asarray(ok)
 	lyj = jnp.asarray(ly)
@@ -202,7 +203,7 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 		num, Q, s = pr.trans_model(hic, kar, K)
 		nb = jax.ops.segment_sum(num, bot, num_segments=hic.nbin)
 		return s * (cis[0] +
-			nb[tile] * nb[Jj] / Q), (jnp.isnan(s) if am else jnp.any(nb < 0))
+			nb[amplicon_bin] * nb[Jj] / Q), (jnp.isnan(s) if am else jnp.any(nb < 0))
 	def resid0(cis, kar):
 		m, bad = row(cis, kar)
 		e = m[okj]
@@ -211,7 +212,7 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 	if cen is not None:
 		C_ = np.sort(np.asarray(cen))
 		ch = np.asarray(bin_chr)
-		assert len(ch) == hic.nbin and not (C_ == tile).any()
+		assert len(ch) == hic.nbin and not (C_ == amplicon_bin).any()
 		assert (keep[C_].all() and (v[C_] > 0).all() and (kc[C_] > 0).all()
 			and (cn[C_] > 0).all())
 		# cen rows x their columns (other chromosomes)
@@ -234,7 +235,7 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 			num, Q, s = pr.trans_model(hic, kar, K)
 			nb = jax.ops.segment_sum(num, bot, num_segments=hic.nbin)
 			return s * (cis + nb[Cj][:, None] * nb[Jcj][None, :] / Q)
-	def resid(a, kar):  # a = (tile row cis aux, cen rows cis aux or None)
+	def resid(a, kar):  # a = (contact vector cis aux, cen rows cis aux or None)
 		r0, bad = resid0(a[0], kar)
 		if bc is None: return r0, bad
 		m = crow(a[1], kar)
@@ -244,7 +245,7 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 		a = base.init(kar)
 		return a, (None if bc is None else bc.init(kar))
 	if sigma is None:
-		assert ref is not None, 'tile_row_nll: give sigma or ref'
+		assert ref is not None, 'amplicon_loss: give sigma or ref'
 		k0 = pr.kar(g, jnp.asarray(ref))
 		a0 = ini(k0)
 		r0, bad0 = resid((a0[0][0], None if bc is None else a0[1][0]), k0)
@@ -264,7 +265,7 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 			a = base.update((aux[0], aux[1]), ko, kn, i, j)
 			return a[0], a[1], value((a[0], None), kn)
 		T = pr.Term(init, lambda aux: aux[2], update)
-	else:  # aux = (tile row cis, unused, cen rows cis, unused, value)
+	else:  # aux = (contact vector cis, unused, cen rows cis, unused, value)
 		def init(kar):
 			a, c = ini(kar)
 			return a[0], a[1], c[0], c[1], value((a[0], c[0]), kar)
@@ -277,8 +278,8 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 	sc_ = np.zeros(len(J), bool)
 	sc_[ok] = True
 	pred = jax.jit(lambda kar: row(base.init(kar)[0],
-		kar)[0] / (lam * cn[tile] * lam * jnp.asarray(cn[J])))
-	d = dict(sigma=sig, bins=J, scored=sc_, X=Xa, Y=Xa / (v[tile] * v[J]), pred=pred)
+		kar)[0] / (lam * cn[amplicon_bin] * lam * jnp.asarray(cn[J])))
+	d = dict(sigma=sig, bins=J, scored=sc_, X=Xa, Y=Xa / (v[amplicon_bin] * v[J]), pred=pred)
 	if bc is not None:
 		rr, cc = np.nonzero(P)
 		cpred = jax.jit(lambda kar: (crow(bc.init(kar)[0],
@@ -287,3 +288,34 @@ def tile_row_nll(g, hic, tile, cov, bins=None, sigma=None, ref=None,
 		d['cen'] = dict(rows=C_, cols=Jc, idx=(rr, cc), scored=okc[rr, cc], X=Xc[rr, cc],
 			Y=Xc[rr, cc] / (v[C_][rr] * v[Jc][cc]), pred=cpred)
 	return T, d
+
+def circular_fraction(g, hic, amplicon_bin):
+	"""kar -> share of the copy-bp of the amplicon bin a (amplicon_bin) on circular walks
+	(manuscript: circular fraction; tile copies weighted by their bp, tc_w)"""
+	N = 2 * g.nu
+	w = np.zeros(N)
+	q = np.asarray(hic.bin_of_tile)[np.asarray(hic.tc_tile)] == amplicon_bin
+	np.add.at(w, 2 * np.asarray(hic.tc_uid)[q], np.asarray(hic.tc_w)[q])
+	assert w.sum() > 0, 'circular_fraction: no tile copies in the amplicon bin'
+	w = jnp.asarray(w)
+	def f(kar):
+		cyc = jnp.zeros(N).at[kar.wid].max(kar.iscyc.astype(float))
+		per_walk = walk_sum(kar, w)
+		return jnp.sum(per_walk * cyc) / per_walk.sum()
+	return f
+
+def focus_weights(g, nodes, share):
+	"""node_weights for optimize(): a share of the proposals on the variable nodes in nodes
+	(graph node ids, e.g. the amplicon) or joined to one of them by a junction, the rest uniform
+	over the other variable nodes"""
+	ends = g.node_of_uid[np.asarray(g.ext).reshape(-1, 2)]
+	core = set(int(x) for x in nodes)
+	near = core | {int(y) for x, y in ends if int(x) in core}
+	near |= {int(x) for x, y in ends if int(y) in core}
+	vnode = g.node_of_uid[np.asarray(g.var_a)[np.asarray(g.start)] // 2]
+	n_moves = np.bincount(g.move_node, minlength=len(g.vnodes))
+	f = np.nonzero(np.isin(vnode, list(near)))[0]
+	f = f[n_moves[f] > 0]
+	w = np.full(len(g.vnodes), (1 - share) / (len(g.vnodes) - len(f)))
+	w[f] = share / len(f)
+	return w
