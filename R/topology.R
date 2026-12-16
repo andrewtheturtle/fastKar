@@ -55,7 +55,9 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 		edges = as.data.table(gg$edges$dt)[, .(n1, n2, n1.side, n2.side, cn, type)])
 	f_in = file.path(workdir, 'inputs.rds')
 	old = if (file.exists(f_in)) readRDS(f_in)
-	if (is.null(old) || !identical(old$key, key)){
+	# data.tables read back from disk differ from new ones in their internal attributes
+	plain = function(k) lapply(k, function(x) if (is.data.table(x)) as.data.frame(x) else x)
+	if (is.null(old) || !identical(plain(old$key), plain(key))){
 		.topology_setup(gg, key, workdir, verbose)
 	} else if (verbose) message('reusing the problem in ', workdir)
 	bins = fread(file.path(workdir, 'bin_table.tsv'), colClasses = list(character = 'chr'))
