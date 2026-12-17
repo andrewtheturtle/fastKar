@@ -18,8 +18,8 @@ infer_topology(
   mask = NULL,
   chains = 16,
   steps = 2e+05,
-  block = 10,
-  pilot_steps = 1000,
+  block = 100,
+  pilot_steps = 0,
   adapt_steps = 1e+05,
   focus_share = 0.75,
   seed = 0,
@@ -53,12 +53,15 @@ infer_topology(
 
 \item{mask}{reference mask (NULL: the shipped mask of the graph's build).}
 
-\item{chains, steps, block, seed}{search: chains (= PT rungs), proposals per chain after the
-pilot, proposals between swaps, seed.}
+\item{chains, steps, seed}{search: chains, proposals per chain (after the pilot, if any), seed.}
 
-\item{pilot_steps}{steps of the pilot at T = 1; 0: every chain at T = 1, no ladder.}
+\item{block}{proposals per compiled block; parallel tempering: proposals between swaps (10
+was used).}
 
-\item{adapt_steps}{steps after the pilot during which the ladder adapts.}
+\item{pilot_steps}{0: plain MCMC; > 0: parallel tempering with a pilot of this many steps
+(1000 was used).}
+
+\item{adapt_steps}{parallel tempering: steps after the pilot during which the ladder adapts.}
 
 \item{focus_share}{share of proposals on amplicon nodes and nodes joined to them.}
 
@@ -85,7 +88,8 @@ bin's kept 10 kb bins with other kept 10 kb bins (.bin_coverage()).
 \details{
 The problem is written to workdir (problem/, bin_table.tsv, centromere_nodes.tsv,
 inputs.rds) and reused when workdir already holds one built from the same inputs. The search
-(cli.py --loss amplicon, see its run_amplicon()) runs a pilot of pilot_steps at T = 1, then
-parallel tempering with a ladder that adapts for adapt_steps; the T = 1 rung after that is
-the posterior.
+(cli.py --loss amplicon, see its run_amplicon()) is plain MCMC: independent chains at T = 1
+from random wirings; the second half of all chains pooled is the posterior. With pilot_steps >
+0 it is parallel tempering instead: a pilot at T = 1, then a ladder of chains rungs that
+adapts for adapt_steps; the T = 1 rung after that is the posterior.
 }

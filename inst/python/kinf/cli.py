@@ -79,9 +79,9 @@ def parse():
 	ap.add_argument('--loss', default='nll', choices=['nll', 'amplicon'],
 		help='nll: Hi-C NLL of the whole map (default); amplicon: amplicon loss of the '
 		'amplicon bin contact vector (needs the files of R infer_topology())')
-	ap.add_argument('--pilot', type=int, default=1000, metavar='N',
+	ap.add_argument('--pilot', type=int, default=0, metavar='N',
 		help='--loss amplicon: steps of the pilot at T = 1 that sets the ladder; 0: no '
-		'ladder, every chain at T = 1 [1000]')
+		'ladder, every chain at T = 1 [0]')
 	ap.add_argument('--adapt-steps', type=int, default=100000, metavar='N',
 		help='--loss amplicon: steps after the pilot during which the ladder adapts '
 		'[100000]')

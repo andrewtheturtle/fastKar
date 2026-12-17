@@ -14,9 +14,10 @@
 #'
 #' The problem is written to workdir (problem/, bin_table.tsv, centromere_nodes.tsv,
 #' inputs.rds) and reused when workdir already holds one built from the same inputs. The search
-#' (cli.py --loss amplicon, see its run_amplicon()) runs a pilot of pilot_steps at T = 1, then
-#' parallel tempering with a ladder that adapts for adapt_steps; the T = 1 rung after that is
-#' the posterior.
+#' (cli.py --loss amplicon, see its run_amplicon()) is plain MCMC: independent chains at T = 1
+#' from random wirings; the second half of all chains pooled is the posterior. With pilot_steps >
+#' 0 it is parallel tempering instead: a pilot at T = 1, then a ladder of chains rungs that
+#' adapts for adapt_steps; the T = 1 rung after that is the posterior.
 #' @param gg gGraph with integer node and junction CN.
 #' @param hic .mcool path (raw counts, 1 Mb and 10 kb resolutions).
 #' @param gene GRanges of the gene that marks the amplicon (e.g. the FISH probe's gene).
@@ -28,10 +29,12 @@
 #'   (near_breakend, used by call_integrations()).
 #' @param chrs chromosomes kept.
 #' @param mask reference mask (NULL: the shipped mask of the graph's build).
-#' @param chains,steps,block,seed search: chains (= PT rungs), proposals per chain after the
-#'   pilot, proposals between swaps, seed.
-#' @param pilot_steps steps of the pilot at T = 1; 0: every chain at T = 1, no ladder.
-#' @param adapt_steps steps after the pilot during which the ladder adapts.
+#' @param chains,steps,seed search: chains, proposals per chain (after the pilot, if any), seed.
+#' @param block proposals per compiled block; parallel tempering: proposals between swaps (10
+#'   was used).
+#' @param pilot_steps 0: plain MCMC; > 0: parallel tempering with a pilot of this many steps
+#'   (1000 was used).
+#' @param adapt_steps parallel tempering: steps after the pilot during which the ladder adapts.
 #' @param focus_share share of proposals on amplicon nodes and nodes joined to them.
 #' @param run FALSE: write the problem only.
 #' @param device,gpu,cores,python,verbose as infer_karyotype() (local backend only).
@@ -41,7 +44,7 @@
 #'   workdir, out); run = FALSE: list(bins, workdir).
 infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(workdir, 'out'),
 	amplicon_cn = 8, pad = 1e6, chrs = c(1:22, 'X'), mask = NULL, chains = 16, steps = 2e5,
-	block = 10, pilot_steps = 1000, adapt_steps = 1e5, focus_share = 0.75, seed = 0,
+	block = 100, pilot_steps = 0, adapt_steps = 1e5, focus_share = 0.75, seed = 0,
 	run = TRUE, device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL, python = NULL,
 	verbose = TRUE){
 	device = match.arg(device)
