@@ -64,6 +64,9 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 	if (!run) return(list(bins = bins, workdir = workdir))
 	py = kinf_python(python)
 	pdir = file.path(workdir, 'problem')
+	# for the per-step centromere links (cli.py)
+	writeLines(as.character(readRDS(f_in)$gene_nodes), file.path(pdir, 'gene_nodes.txt'))
+	file.copy(file.path(workdir, 'centromere_nodes.tsv'), pdir, overwrite = TRUE)
 	.kinf_launch(problem = pdir, workdir = workdir, python = py, out = out,
 		args = list(loss = 'amplicon', method = 'pt', chains = chains, steps = steps,
 			block = block, seed = seed, pilot = pilot_steps,
@@ -150,6 +153,19 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 	tab
 }
 
+# numeric array of a column-major .npy file (as cli.py run_amplicon() writes them)
+.read_npy = function(f){
+	con = file(f, 'rb')
+	on.exit(close(con))
+	readBin(con, 'raw', 8)  # magic, version 1.0
+	h = readChar(con, readBin(con, 'integer', 1, size = 2, signed = FALSE, endian = 'little'))
+	stopifnot(grepl("'fortran_order': True", h))
+	d = as.integer(strsplit(gsub('.*\\(|\\).*', '', h), ', *')[[1]])
+	type = sub(".*'descr': '<([a-z][0-9]).*", '\\1', h)
+	what = c(f8 = 'double', i4 = 'integer')[[type]]
+	array(readBin(con, what, prod(d), endian = 'little'), d)
+}
+
 # infer_topology() result from its output folder
 .read_topology = function(out, gg, bins, workdir){
 	trace = fread(file.path(out, 'cold.tsv'))
@@ -169,15 +185,19 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 #' adjacent passing bins merged into sites. Simulated peaks: the same test (same level and
 #' theta) on the best state's predicted counts round(pred_b v_a v_b) (v_a = median n_ab /
 #' (y_ab v_b) over n_ab > 0). A data site remains in the simulated data if a simulated site
-#' overlaps it. Centromere filter: some walk of the best state carries both a copy of the gene
-#' and a centromere-flank node of the site's chromosome (centromere_nodes.tsv).
+#' overlaps it. Centromere filter: in more than min_share of the sampled karyotypes (T = 1
+#' states of all chains in the second half of the run, after the ladder adaptation if any) some
+#' walk carries both a copy of the gene and a centromere-flank node of the site's chromosome
+#' (centromere_links.npy).
 #' @param fit infer_topology() result, or list(workdir, out).
 #' @param alpha family-wise level of the Bonferroni correction.
+#' @param min_share share of the sampled karyotypes that the centromere filter must exceed.
 #' @return list(sites = data sites (site, n_bins, p_adj, fit: overlapped by a simulated site),
 #'   predicted = simulated sites, surviving = data sites with a simulated site (data_site,
-#'   data_p_adj, fit_site, fit_p_adj, cen_walk), integration = per chromosome the surviving
-#'   sites passing the centromere filter (centromere, sites)).
-call_integrations = function(fit, alpha = 0.05){
+#'   data_p_adj, fit_site, fit_p_adj, cen_share = share of the sampled karyotypes joining the
+#'   gene to the site chromosome's centromere), integration = per chromosome the surviving sites
+#'   passing the centromere filter (centromere, cen_share, sites)).
+call_integrations = function(fit, alpha = 0.05, min_share = 0.9){
 	b = fread(file.path(fit$out, 'best_vec.tsv'), colClasses = list(character = 'chr'))
 	tab = fread(file.path(fit$workdir, 'bin_table.tsv'), colClasses = list(character = 'chr'))
 	d = tab[, .(chr, start, near_breakend)][b, on = .(chr, start)]
@@ -201,20 +221,32 @@ call_integrations = function(fit, alpha = 0.05){
 	sv = data.table(data_site = sv$site, data_p_adj = signif(sv$p_adj, 2),
 		fit_site = vapply(k, function(z) paste(z$site, collapse = ', '), ''),
 		fit_p_adj = vapply(k, function(z) paste(signif(z$p_adj, 2), collapse = ', '), ''))
-	inp = readRDS(file.path(fit$workdir, 'inputs.rds'))
-	cen = fread(file.path(fit$workdir, 'centromere_nodes.tsv'),
-		colClasses = list(character = 'chr'))
-	w = jsonlite::fromJSON(file.path(fit$out, 'best_gwalks.json'), simplifyVector = FALSE)
-	wl = lapply(w$snode.ids, function(z) abs(unlist(z)))
-	copies = vapply(wl, function(id) sum(id %in% inp$gene_nodes), 0)
+	share = .centromere_share(fit$out)
 	sv[, chr := sub(':.*', '', data_site)]
-	sv[, cen_walk := vapply(chr, function(ch){
-		any(copies > 0 & vapply(wl, function(id) any(id %in% cen[chr == ch, node]), TRUE))
-	}, TRUE)]
-	integration = sv[cen_walk == TRUE, .(centromere = paste0('chr', chr[1]),
-		sites = paste(data_site, collapse = ', ')), by = chr][, chr := NULL]
+	sv[, cen_share := share[chr]]
+	stopifnot(!anyNA(sv$cen_share))
+	integration = sv[cen_share > min_share, .(centromere = paste0('chr', chr[1]),
+		cen_share = cen_share[1], sites = paste(data_site, collapse = ', ')),
+		by = chr][, chr := NULL]
 	list(sites = sites, predicted = pred, surviving = sv[, chr := NULL],
 		integration = integration)
+}
+
+# per centromere (named by chromosome): share of the sampled karyotypes (T = 1 states of all
+# chains in the second half of the run, after the ladder adaptation if any) with a gene copy on
+# a walk holding it
+.centromere_share = function(out){
+	f = file.path(out, 'centromere_links.npy')
+	if (!file.exists(f)) stop('no centromere_links.npy in ', out, ': rerun infer_topology()')
+	links = .read_npy(f)
+	smp = fread(file.path(out, 'cold.tsv'), select = c('step', 'chain', 'T'))
+	last = max(smp$step)
+	until = jsonlite::read_json(file.path(out, 'summary.json'))$summary$adapt$until
+	smp = smp[T == 1 & step > max(last/2, until)]
+	# the tensor holds the steps after the pilot
+	ij = cbind(smp$chain + 1, smp$step - (last - ncol(links)))
+	share = vapply(seq_len(dim(links)[3]), function(k) mean(links[, , k][ij] > 0), 0)
+	setNames(share, readLines(file.path(out, 'centromeres.txt')))
 }
 
 # ML fit of x ~ NB(mu = level E, theta)
@@ -238,7 +270,7 @@ call_integrations = function(fit, alpha = 0.05){
 
 # for each site of a ('chr:s-e'), the sites of b overlapping it (comma-separated)
 .overlapping_sites = function(a, b){
-	if (!length(b)) return(rep('', length(a)))
+	if (!length(a) || !length(b)) return(rep('', length(a)))
 	iv = function(x){
 		m = tstrsplit(x, '[:-]')
 		data.table(chr = m[[1]], s = as.numeric(m[[2]]), e = as.numeric(m[[3]]))

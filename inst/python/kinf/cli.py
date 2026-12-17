@@ -237,6 +237,11 @@ def run_amplicon(a, g, hic, folder, log):
 	  cold.tsv          T = 1 rows (pilot chains, then the T = 1 rung): step, chain, T, E, nll,
 	                    tile_circ (circular fraction of the amplicon bin)
 	  all.tsv           every chain, every 50th step
+	  nll.npy, circular_fraction.npy
+	                    chains x steps (float; after the pilot)
+	  centromere_links.npy
+	                    chains x steps x centromeres (int): gene-node copies on a walk that
+	                    holds that centromere's flank node; order: centromeres.txt
 	  adapt_trace.tsv   the ladder during adaptation (with a pilot)
 	  best_gwalks.json  best state (read_kinf_gwalks())
 	  best_vec.tsv      per scored bin: chr, start, end, x = n_ab, v = v_b, obs = y_ab,
@@ -259,6 +264,10 @@ def run_amplicon(a, g, hic, folder, log):
 	log(f'amplicon loss: bins {len(J)}, scored {int(d["scored"].sum())}, sigma {sigma}')
 	terms = [loss, sc.circular_fraction(g, hic, ab)]
 	cols = ['nll', 'tile_circ']
+	gene = np.loadtxt(folder + '/gene_nodes.txt', dtype=int, ndmin=1)
+	cen = pd.read_csv(folder + '/centromere_nodes.tsv', sep='\t', dtype={'chr': str})
+	cen = {c: x.node.values for c, x in cen.groupby('chr', sort=False)}
+	terms += sc.centromere_links(g, gene, cen)
 	def energy(v, t): return v[0]
 	os.makedirs(a.out, exist_ok=True)
 	tt = [op.as_term(t) for t in terms]
@@ -289,6 +298,14 @@ def run_amplicon(a, g, hic, folder, log):
 		seed=seed, init=init, history_every=1, log=log, node_weights=nw, adapt=ad,
 		reinit_every=0)
 	H = r['history']
+	# chains x steps (x centromeres), without the start; column-major, so R reads them directly
+	n = H['values'].shape[1]
+	V = H['values'].reshape(C, -1, n)[:, 1:]
+	save = lambda f, x: np.save(a.out + '/' + f + '.npy', np.asfortranarray(x))
+	save('nll', V[:, :, 0])
+	save('circular_fraction', V[:, :, 1])
+	save('centromere_links', V[:, :, 2:].astype(np.int32))
+	open(a.out + '/centromeres.txt', 'w').write('\n'.join(cen) + '\n')
 	if r0 is not None:
 		H0 = r0['history']
 		after = H['step'] > r0['t_end']

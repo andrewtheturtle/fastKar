@@ -4,18 +4,21 @@
 \alias{call_integrations}
 \title{Integration calls of an infer_topology() fit (manuscript Methods: Integration calls).}
 \usage{
-call_integrations(fit, alpha = 0.05)
+call_integrations(fit, alpha = 0.05, min_share = 0.9)
 }
 \arguments{
 \item{fit}{infer_topology() result, or list(workdir, out).}
 
 \item{alpha}{family-wise level of the Bonferroni correction.}
+
+\item{min_share}{share of the sampled karyotypes that the centromere filter must exceed.}
 }
 \value{
 list(sites = data sites (site, n_bins, p_adj, fit: overlapped by a simulated site),
 predicted = simulated sites, surviving = data sites with a simulated site (data_site,
-data_p_adj, fit_site, fit_p_adj, cen_walk), integration = per chromosome the surviving
-sites passing the centromere filter (centromere, sites)).
+data_p_adj, fit_site, fit_p_adj, cen_share = share of the sampled karyotypes joining the
+gene to the site chromosome's centromere), integration = per chromosome the surviving sites
+passing the centromere filter (centromere, cen_share, sites)).
 }
 \description{
 Data peaks: n_ab ~ NB(mu = level v_b, theta), level and theta by maximum likelihood on the
@@ -24,6 +27,8 @@ scored background bins not near a junction breakend; candidates = the bins near 
 adjacent passing bins merged into sites. Simulated peaks: the same test (same level and
 theta) on the best state's predicted counts round(pred_b v_a v_b) (v_a = median n_ab /
 (y_ab v_b) over n_ab > 0). A data site remains in the simulated data if a simulated site
-overlaps it. Centromere filter: some walk of the best state carries both a copy of the gene
-and a centromere-flank node of the site's chromosome (centromere_nodes.tsv).
+overlaps it. Centromere filter: in more than min_share of the sampled karyotypes (T = 1
+states of all chains in the second half of the run, after the ladder adaptation if any) some
+walk carries both a copy of the gene and a centromere-flank node of the site's chromosome
+(centromere_links.npy).
 }

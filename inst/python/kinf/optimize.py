@@ -131,7 +131,8 @@ def optimize(g, terms, energy=None, T=1.0, chains=16, steps=20000, block=500, se
 	one jitted block function; vmap=True vmaps it over chains.
 	Returns a dict (Result): b (chains, n), rung, E, values (nterms, chains), t_end, best (E, b,
 	values), top (list of (E, b) sorted: best + the 2*topk lowest-E states per chain, see
-	problem.distinct_karyotypes), history (dict of arrays: step, chain, T, E, v0..), trace
+	problem.distinct_karyotypes), history (dict of arrays: step, chain, T, E, values; chain by
+	chain, so reshape(chains, -1) gives chains x steps), trace
 	(dict: steps, best, cur (nblk, chains by rung)), summary.
 	node_weights: None (the node of a proposal is uniform over the variable nodes) or one weight
 	per variable node (g.vnodes order), fixed during the run, so proposals stay symmetric; 0 =
@@ -235,13 +236,14 @@ def optimize(g, terms, energy=None, T=1.0, chains=16, steps=20000, block=500, se
 	ad_n, ad_tr = 0, []
 
 	hist = history_every > 0
-	H = []
-	def hrows(step, ch, Tc, Ec, vc):
-		H.append(np.concatenate([[step, ch, Tc, Ec], vc]))
-	if hist:
-		for c in range(C):
-			hrows(t0, c, Tat(t0)[rung[c]], E[c],
-				[float(x) for x in vals_of(states[c]['aux'])])
+	if hist:  # chains x kept steps (x terms); column 0 = the start
+		ix = np.arange(history_every - 1, block, history_every)
+		nk = len(ix)
+		Hs = np.concatenate([[t0], (t0 + 1 + ix + block * np.arange(nb)[:, None]).ravel()])
+		HE, HT = np.empty((C, 1 + nb * nk)), np.empty((C, 1 + nb * nk))
+		Hv = np.empty((C, 1 + nb * nk, len(terms)))
+		HE[:, 0], HT[:, 0] = E, Tat(t0)[rung]
+		Hv[:, 0] = [[float(x) for x in vals_of(s['aux'])] for s in states]
 	tr_steps, tr_best, tr_cur = [], [], []
 	max_drift = 0.0
 	acc_tot = np.zeros(C)
@@ -269,10 +271,10 @@ def optimize(g, terms, energy=None, T=1.0, chains=16, steps=20000, block=500, se
 		for c in range(C):
 			acc_tot[rung[c]] += float(outs[c][0])
 			if hist:
-				ix = np.arange(history_every - 1, block, history_every)
-				for i in ix:
-					t = tb + i + 1
-					hrows(t, c, Tat(t)[rung[c]], outs[c][1][i], outs[c][2][i])
+				k = slice(1 + blk * nk, 1 + (blk + 1) * nk)
+				HE[c, k], Hv[c, k] = outs[c][1][ix], outs[c][2][ix]
+				HT[c, k] = ([Tat(t)[rung[c]] for t in Hs[k]] if callable(T)
+					else Tat(tb)[rung[c]])
 		te = t0 + (blk + 1) * block
 		# carried energy at the block end
 		Ec = np.array([float(outs[c][1][-1]) for c in range(C)])
@@ -342,10 +344,8 @@ def optimize(g, terms, energy=None, T=1.0, chains=16, steps=20000, block=500, se
 		top = top + cand
 	history = {}
 	if hist:
-		Hh = np.array(H)
-		history = dict(step=Hh[:, 0].astype(int), chain=Hh[:, 1].astype(int), T=Hh[:, 2],
-			E=Hh[:, 3],
-			values=Hh[:, 4:])
+		history = dict(step=np.tile(Hs, C), chain=np.repeat(np.arange(C), len(Hs)),
+			T=HT.ravel(), E=HE.ravel(), values=Hv.reshape(-1, len(terms)))
 	summ = dict(chains=C, steps=nb * block, block=block, seed=seed, best_E=best['E'],
 		n_var_nodes=n_nodes, n_moves=len(g.moves),
 		acc_rate_per_rung=(acc_tot / (nb * block)).tolist(),

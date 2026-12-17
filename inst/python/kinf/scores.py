@@ -80,10 +80,10 @@ def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 512, 1024, 2048, 4096, 81
 	# sum over (kar, sign) of sign x cis contacts of copies cA[sA] x cB[sB], in bins (kA, kB)
 	def rect(kars, sA, vA, sB, vB):
 		n = len(sA)
-		m = -(-n // chunk)
-		pad = m * chunk - n
-		sA, vA = jnp.pad(sA, (0, pad)).reshape(m, chunk), jnp.pad(vA, (0, pad)).reshape(m,
-			chunk)
+		size = min(chunk, n)
+		m = -(-n // size)
+		pad = m * size - n
+		sA, vA = jnp.pad(sA, (0, pad)).reshape(m, size), jnp.pad(vA, (0, pad)).reshape(m, size)
 		J = cBj[sB][None, :]
 		wB = tcw[cBj[sB]][None, :]
 		def body(M, q):
@@ -103,7 +103,7 @@ def amp_trans_nll(g, hic, roles, theta=2.0, caps=(256, 512, 1024, 2048, 4096, 81
 		bad = jnp.isnan(s) if am else jnp.any(nb < 0)
 		return jnp.where(bad, jnp.inf, -jnp.sum(W * pr.nb_logpmf(Xj, mu, theta)))
 	# capacity per side, chosen independently
-	capA = [c for c in caps if c < nA] + [nA]
+	capA = [c for c in (64, ) + tuple(caps) if c < nA] + [nA]
 	capB = [c for c in caps if c < nB] + [nB]
 	cps = [(a, b) for a in capA for b in capB]
 	lA, lB = jnp.asarray(capA), jnp.asarray(capB)
@@ -303,6 +303,19 @@ def circular_fraction(g, hic, amplicon_bin):
 		per_walk = walk_sum(kar, w)
 		return jnp.sum(per_walk * cyc) / per_walk.sum()
 	return f
+
+def centromere_links(g, gene_nodes, centromeres):
+	"""one term per chromosome: kar -> copies of the gene nodes on a walk that also holds a copy
+	of one of the chromosome's centromere-flank nodes. centromeres: dict chromosome -> node ids"""
+	side = np.asarray(g.side_of_uid)
+	# a node copy = its left half, named by that half's first end
+	ends = lambda nodes: jnp.asarray(2 * np.nonzero((side == 0) &
+		np.isin(g.node_of_uid, nodes))[0])
+	gene = ends(gene_nodes)
+	def term(cen):
+		return lambda kar: jnp.sum(jnp.any(kar.wid[gene][:, None] == kar.wid[cen][None, :],
+			axis=1)).astype(float)
+	return [term(ends(nodes)) for nodes in centromeres.values()]
 
 def focus_weights(g, nodes, share):
 	"""node_weights for optimize(): a share of the proposals on the variable nodes in nodes
