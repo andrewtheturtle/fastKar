@@ -19,8 +19,6 @@ infer_topology(
   chains = 16,
   steps = 2e+05,
   block = 100,
-  pilot_steps = 0,
-  adapt_steps = 1e+05,
   focus_share = 0.75,
   seed = 0,
   run = TRUE,
@@ -53,15 +51,8 @@ infer_topology(
 
 \item{mask}{reference mask (NULL: the shipped mask of the graph's build).}
 
-\item{chains, steps, seed}{search: chains, proposals per chain (after the pilot, if any), seed.}
-
-\item{block}{proposals per compiled block; parallel tempering: proposals between swaps (10
-was used).}
-
-\item{pilot_steps}{0: plain MCMC; > 0: parallel tempering with a pilot of this many steps
-(1000 was used).}
-
-\item{adapt_steps}{parallel tempering: steps after the pilot during which the ladder adapts.}
+\item{chains, steps, block, seed}{search: chains, proposals per chain, proposals per compiled
+block, seed.}
 
 \item{focus_share}{share of proposals on amplicon nodes and nodes joined to them.}
 
@@ -70,7 +61,7 @@ was used).}
 \item{device, gpu, cores, python, verbose}{as infer_karyotype() (local backend only).}
 }
 \value{
-list(walks = best gWalk, trace = T = 1 rows (step, chain, T, nll,
+list(walks = best gWalk, trace = every chain and step (step, chain, nll,
 circular_fraction), contacts = per scored background bin (chr, start, end, x = n_ab, v =
 v_b, obs = y_ab, pred = predicted y_ab of the best state), summary, bins = bin_table,
 workdir, out); run = FALSE: list(bins, workdir).
@@ -89,7 +80,5 @@ bin's kept 10 kb bins with other kept 10 kb bins (.bin_coverage()).
 The problem is written to workdir (problem/, bin_table.tsv, centromere_nodes.tsv,
 inputs.rds) and reused when workdir already holds one built from the same inputs. The search
 (cli.py --loss amplicon, see its run_amplicon()) is plain MCMC: independent chains at T = 1
-from random wirings; the second half of all chains pooled is the posterior. With pilot_steps >
-0 it is parallel tempering instead: a pilot at T = 1, then a ladder of chains rungs that
-adapts for adapt_steps; the T = 1 rung after that is the posterior.
+from random wirings; the second half of all chains pooled is the posterior.
 }

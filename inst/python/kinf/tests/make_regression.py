@@ -48,10 +48,10 @@ for k in mv:
 out.update(moves=mv, move_nll=seq, init_nll=init_nll)
 out['rescale_ratio'] = float(pr.rescale_depth(g, pr.HiC.load(folder, g), 64, 0, conserve=False))
 # search: as test_optimize.py section 1
-r = op.optimize(g, [T], T=np.geomspace(1, 1000, 4), chains=4, steps=200, block=50, seed=1, topk=3,
+r = op.optimize(g, [T], T=1.0, chains=4, steps=200, block=50, seed=1, topk=3,
 	log=lambda s: None)
 out['search_selftest'] = dict(note='optimize.py on selftest (refrozen 2026-11-16, pixel-integrated '
-	'kernel + refit parameters): T geomspace(1, 1000, 4), '
+	'kernel + refit parameters): T 1, '
 	'chains 4, steps 200, block 50, seed 1, topk 3',
 	best_nll=float(r['best']['E']),
 	best_b=[int(x) for x in r['best']['b']],

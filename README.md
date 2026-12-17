@@ -154,7 +154,7 @@ karyotypes rather than a point estimator — the same pipeline scales to both re
 
 `bestfit_search` ranks randomly sampled karyotypes, which cannot reach the truth when the karyotype space is
 huge. `infer_karyotype` instead **searches** the wirings of the graph for the best fit to the Hi-C: an exact
-negative-binomial NLL with incremental updates per move, driven by parallel tempering, on a GPU (JAX). Moves swap
+negative-binomial NLL with incremental updates per move, driven by MCMC (independent chains), on a GPU (JAX). Moves swap
 which copy of a node's left half continues into which copy of its right half. The NLL is the same as `compmaps()`:
 it is scored on the observed map's own bins (the model is simulated on finer tiles inside them and summed), so to
 fit at a finer scale, pass a finer map. The Python code ships in `inst/python/kinf`; it runs in its own Python

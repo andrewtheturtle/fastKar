@@ -152,10 +152,10 @@ test_that('history_every records every chain and agrees with the per-block trace
 		chains = 3,
 		steps = 500, block = 250, truth = x$truth, history_every = 25, verbose = FALSE)
 	h = res$history
-	expect_equal(names(h), c('steps', 'chain', 'T', 'nll'))
+	expect_equal(names(h), c('steps', 'chain', 'nll'))
 	expect_equal(sort(unique(h$steps)), seq(0, 500, by = 25))
 	expect_true(all(h[, .N, by = steps]$N == 3))
-	## at block ends the chains' NLLs are the trace's per-rung NLLs
+	## at block ends the chains' NLLs are the trace's
 	for (b in res$trace$steps) {
 		tv = sort(unlist(res$trace[steps == b, -(1:2)]))
 		expect_equal(sort(h[steps == b]$nll), unname(tv), tolerance = 1e-5)

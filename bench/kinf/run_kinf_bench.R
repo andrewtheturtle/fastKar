@@ -1,12 +1,12 @@
 # run_kinf_bench.R: convergence benchmark of the kinf search (infer_karyotype) on small CCLE events
 # with simulated truths. A machine check, not a hardness study: 5 cut events (bench/kinf/graphs,
 # from make_kinf_bench_graphs.R) x 3 random truths (sample.gwalks, hashed seeds) x depths 1 and 10,
-# noisy maps make_noisymap(forward_simulate(truth), 2); PT and greedy, 16 chains x 5000 steps each.
+# noisy maps make_noisymap(forward_simulate(truth), 2); MCMC and greedy, 16 chains x 5000 steps each.
 # Success = best NLL <= truth NLL + 1e-6 (a negative gap: another karyotype fits the data better,
 # i.e. the truth is not identifiable at that depth).
 # Usage (from the repo root; needs install_kinf()):
 #   Rscript bench/kinf/run_kinf_bench.R pilot [gpu]      one problem (first event, truth 1, depth
-#   10, PT) Rscript bench/kinf/run_kinf_bench.R run [gpus]       all problems; gpus e.g. 0,1,2,3
+#   10, MCMC) Rscript bench/kinf/run_kinf_bench.R run [gpus]       all problems; gpus e.g. 0,1,2,3
 #   (one run per GPU at a time) Rscript bench/kinf/run_kinf_bench.R plot [outdir]    figure from
 #   results/ (default ~/public_html/karyotype_inference)
 # Writes bench/kinf/results/{summary,traces,curves}.tsv (pilot: pilot_*.tsv); curves = best NLL -
@@ -34,7 +34,7 @@ steps = 5000
 
 design = function(){
 	fs = sort(list.files(file.path(bdir, 'graphs'), pattern = '\\.rds$', full.names = TRUE))
-	d = CJ(file = fs, truth = seq_len(ntruth), depth = depths, method = c('pt', 'greedy'),
+	d = CJ(file = fs, truth = seq_len(ntruth), depth = depths, method = c('mcmc', 'greedy'),
 		sorted = FALSE)
 	d[, event_id := sub('\\.rds$', '', basename(file))]
 	d[, run_id := paste(event_id, paste0('t', truth), paste0('d', depth), method, sep = '_')]
@@ -101,7 +101,7 @@ run_all = function(d, gpus, prefix){
 
 if (stage == 'pilot'){
 	gpu = if (length(args) > 1) as.integer(args[2]) else 0L
-	d = design()[truth == 1 & depth == 10 & method == 'pt'][1]
+	d = design()[truth == 1 & depth == 10 & method == 'mcmc'][1]
 	run_all(d, gpu, 'pilot_')
 }
 
@@ -136,7 +136,7 @@ if (stage == 'plot'){
 			labels = format(brk, scientific = FALSE, drop0trailing = TRUE,
 				trim = TRUE)) +
 		ggplot2::scale_colour_manual(values = c('1x' = '#2a7ab0', '10x' = '#c0562f')) +
-		ggplot2::scale_linetype_manual(values = c(pt = 'solid', greedy = 'dashed')) +
+		ggplot2::scale_linetype_manual(values = c(mcmc = 'solid', greedy = 'dashed')) +
 		labs(x = 'proposals per chain', y = 'best NLL - truth NLL (symlog)',
 			colour = 'depth', linetype = 'search',
 			title = paste0('kinf search convergence on CCLE cut events ',

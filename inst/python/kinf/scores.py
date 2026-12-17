@@ -19,16 +19,6 @@ def n_circular(g):
 	N = 2 * g.nu
 	return lambda kar: jnp.zeros(N).at[kar.wid].max(kar.iscyc.astype(float)).sum()
 
-def schedule(ts, vs):
-	"""piecewise-linear t -> value, constant outside [ts[0], ts[-1]]"""
-	ts, vs = jnp.asarray(ts, float), jnp.asarray(vs, float)
-	return lambda t: jnp.interp(t, ts, vs)
-
-def target(k, sched):
-	"""energy(values, t) = |values[k] - sched(t)|"""
-	return lambda values, t: jnp.abs(values[k] - sched(t))
-
-
 #### amplicon x background trans NLL
 
 def load_trans_roles(path):

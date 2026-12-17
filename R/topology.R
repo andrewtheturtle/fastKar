@@ -15,9 +15,7 @@
 #' The problem is written to workdir (problem/, bin_table.tsv, centromere_nodes.tsv,
 #' inputs.rds) and reused when workdir already holds one built from the same inputs. The search
 #' (cli.py --loss amplicon, see its run_amplicon()) is plain MCMC: independent chains at T = 1
-#' from random wirings; the second half of all chains pooled is the posterior. With pilot_steps >
-#' 0 it is parallel tempering instead: a pilot at T = 1, then a ladder of chains rungs that
-#' adapts for adapt_steps; the T = 1 rung after that is the posterior.
+#' from random wirings; the second half of all chains pooled is the posterior.
 #' @param gg gGraph with integer node and junction CN.
 #' @param hic .mcool path (raw counts, 1 Mb and 10 kb resolutions).
 #' @param gene GRanges of the gene that marks the amplicon (e.g. the FISH probe's gene).
@@ -29,23 +27,19 @@
 #'   (near_breakend, used by call_integrations()).
 #' @param chrs chromosomes kept.
 #' @param mask reference mask (NULL: the shipped mask of the graph's build).
-#' @param chains,steps,seed search: chains, proposals per chain (after the pilot, if any), seed.
-#' @param block proposals per compiled block; parallel tempering: proposals between swaps (10
-#'   was used).
-#' @param pilot_steps 0: plain MCMC; > 0: parallel tempering with a pilot of this many steps
-#'   (1000 was used).
-#' @param adapt_steps parallel tempering: steps after the pilot during which the ladder adapts.
+#' @param chains,steps,block,seed search: chains, proposals per chain, proposals per compiled
+#'   block, seed.
 #' @param focus_share share of proposals on amplicon nodes and nodes joined to them.
 #' @param run FALSE: write the problem only.
 #' @param device,gpu,cores,python,verbose as infer_karyotype() (local backend only).
-#' @return list(walks = best gWalk, trace = T = 1 rows (step, chain, T, nll,
+#' @return list(walks = best gWalk, trace = every chain and step (step, chain, nll,
 #'   circular_fraction), contacts = per scored background bin (chr, start, end, x = n_ab, v =
 #'   v_b, obs = y_ab, pred = predicted y_ab of the best state), summary, bins = bin_table,
 #'   workdir, out); run = FALSE: list(bins, workdir).
 infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(workdir, 'out'),
 	amplicon_cn = 8, pad = 1e6, chrs = c(1:22, 'X'), mask = NULL, chains = 16, steps = 2e5,
-	block = 100, pilot_steps = 0, adapt_steps = 1e5, focus_share = 0.75, seed = 0,
-	run = TRUE, device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL, python = NULL,
+	block = 100, focus_share = 0.75, seed = 0, run = TRUE,
+	device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL, python = NULL,
 	verbose = TRUE){
 	device = match.arg(device)
 	.kinf_check_graph(gg)
@@ -71,9 +65,8 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 	writeLines(as.character(readRDS(f_in)$gene_nodes), file.path(pdir, 'gene_nodes.txt'))
 	file.copy(file.path(workdir, 'centromere_nodes.tsv'), pdir, overwrite = TRUE)
 	.kinf_launch(problem = pdir, workdir = workdir, python = py, out = out,
-		args = list(loss = 'amplicon', method = 'pt', chains = chains, steps = steps,
-			block = block, seed = seed, pilot = pilot_steps,
-			`adapt-steps` = adapt_steps, `focus-share` = focus_share, device = device),
+		args = list(loss = 'amplicon', method = 'mcmc', chains = chains, steps = steps,
+			block = block, seed = seed, `focus-share` = focus_share, device = device),
 		gpu = gpu, cores = cores, verbose = verbose)
 	.read_topology(out, gg, bins, workdir)
 }
@@ -172,7 +165,7 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 # infer_topology() result from its output folder
 .read_topology = function(out, gg, bins, workdir){
 	trace = fread(file.path(out, 'cold.tsv'))
-	trace[, E := NULL]
+	trace[, c('E', 'T') := NULL]
 	setnames(trace, 'tile_circ', 'circular_fraction')
 	contacts = fread(file.path(out, 'best_vec.tsv'), colClasses = list(character = 'chr'))
 	summary = jsonlite::read_json(file.path(out, 'summary.json'), simplifyVector = TRUE)
@@ -188,10 +181,9 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 #' adjacent passing bins merged into sites. Simulated peaks: the same test (same level and
 #' theta) on the best state's predicted counts round(pred_b v_a v_b) (v_a = median n_ab /
 #' (y_ab v_b) over n_ab > 0). A data site remains in the simulated data if a simulated site
-#' overlaps it. Centromere filter: in more than min_share of the sampled karyotypes (T = 1
-#' states of all chains in the second half of the run, after the ladder adaptation if any) some
-#' walk carries both a copy of the gene and a centromere-flank node of the site's chromosome
-#' (centromere_links.npy).
+#' overlaps it. Centromere filter: in more than min_share of the sampled karyotypes (all
+#' chains, second half of the run) some walk carries both a copy of the gene and a
+#' centromere-flank node of the site's chromosome (centromere_links.npy).
 #' @param fit infer_topology() result, or list(workdir, out).
 #' @param alpha family-wise level of the Bonferroni correction.
 #' @param min_share share of the sampled karyotypes that the centromere filter must exceed.
@@ -235,20 +227,14 @@ call_integrations = function(fit, alpha = 0.05, min_share = 0.5){
 		integration = integration)
 }
 
-# per centromere (named by chromosome): share of the sampled karyotypes (T = 1 states of all
-# chains in the second half of the run, after the ladder adaptation if any) with a gene copy on
-# a walk holding it
+# per centromere (named by chromosome): share of the sampled karyotypes (all chains, second half of
+# the run) with a gene copy on a walk holding it
 .centromere_share = function(out){
 	f = file.path(out, 'centromere_links.npy')
 	if (!file.exists(f)) stop('no centromere_links.npy in ', out, ': rerun infer_topology()')
 	links = .read_npy(f)
-	smp = fread(file.path(out, 'cold.tsv'), select = c('step', 'chain', 'T'))
-	last = max(smp$step)
-	until = jsonlite::read_json(file.path(out, 'summary.json'))$summary$adapt$until
-	smp = smp[T == 1 & step > max(last/2, until)]
-	# the tensor holds the steps after the pilot
-	ij = cbind(smp$chain + 1, smp$step - (last - ncol(links)))
-	share = vapply(seq_len(dim(links)[3]), function(k) mean(links[, , k][ij] > 0), 0)
+	second_half = seq_len(ncol(links)) > ncol(links)/2
+	share = vapply(seq_len(dim(links)[3]), function(k) mean(links[, second_half, k] > 0), 0)
 	setNames(share, readLines(file.path(out, 'centromeres.txt')))
 }
 

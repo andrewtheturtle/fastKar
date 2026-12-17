@@ -1,4 +1,4 @@
-"""optimize.py on the selftest problem (old engine: frozen result in regression.json); incremental
+"""optimize.py on the selftest problem (frozen search result in regression.json); incremental
 NLL; scores; plain-score runs."""
 import os, sys
 import numpy as np
@@ -17,13 +17,13 @@ quiet = lambda s: None
 
 nl = pr.nll_term(g, h, conserve=False)
 
-# 1. old engine (frozen in regression.json): same best NLL, wiring and top-3
+# 1. frozen in regression.json: same best NLL, wiring and top-3
 import json
 R = json.load(open(os.path.join(here, 'regression.json')))['search_selftest']
-r = op.optimize(g, [nl], T=np.geomspace(1, 1000, 4), chains=4, steps=200, block=50, seed=1, topk=3,
+r = op.optimize(g, [nl], T=1.0, chains=4, steps=200, block=50, seed=1, topk=3,
 	log=quiet)
 top = [t['E'] for t in pr.distinct_karyotypes(g, r['top'], 3)]
-check('old engine: best NLL, best b, top-3',
+check('frozen search: best NLL, best b, top-3',
 	np.isclose(r['best']['E'], R['best_nll'], rtol=1e-10, atol=0)
 	and (r['best']['b'] == np.array(R['best_b'])).all() and np.allclose(top, R['topk_nll'],
 		rtol=1e-10, atol=0))
@@ -63,14 +63,10 @@ for vm in (False, True):
 		vmap=vm, log=quiet)
 	check(f'n_circular run vmap={vm} (best {r["best"]["E"]})',
 		np.isfinite(r['E']).all() and np.isfinite(r['best']['E']))
-r = op.optimize(g, [sc.n_circular(g)], energy=sc.target(0, sc.schedule([0, 200], [0, 3])), T=0.3,
-	chains=4, steps=200, block=50,
-	seed=3, history_every=25, log=quiet)
-check('target/schedule run',
-	np.isfinite(r['E']).all() and r['history']['E'].shape[0] == 4 * (1 +
-		8) and r['t_end'] == 200)
-r2 = op.optimize(g, [nl], T=lambda t: jnp.geomspace(1, 100, 4) * (1 + 0 * t), chains=4, steps=100,
-	block=50, seed=4, log=quiet)
-r3 = op.optimize(g, [nl], T=np.geomspace(1, 100, 4), chains=4, steps=100, block=50, seed=4, init=r2,
-	log=quiet)
-check('callable T and continuation', np.isfinite(r2['E']).all() and r3['t_end'] == 200)
+r = op.optimize(g, [sc.n_circular(g)], energy=lambda v: jnp.abs(v[0] - 3), T=0.3, chains=4,
+	steps=200, block=50, seed=3, history_every=25, log=quiet)
+check('energy function and history', np.isfinite(r['E']).all() and r['t_end'] == 200
+	and r['history']['E'].shape[0] == 4 * (1 + 8))
+r2 = op.optimize(g, [nl], chains=4, steps=100, block=50, seed=4, log=quiet)
+r3 = op.optimize(g, [nl], chains=4, steps=100, block=50, seed=4, init=r2, log=quiet)
+check('continuation', np.isfinite(r2['E']).all() and r3['t_end'] == 200)

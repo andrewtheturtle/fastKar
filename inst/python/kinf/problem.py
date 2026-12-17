@@ -882,7 +882,7 @@ def nll(g, hic, b, theta=2.0, weighted=True, conserve=True, diag=False):
 	return nll_of_bins(hic, to_bins(hic, expected_map(hic, kar(g, b), conserve=conserve)),
 		theta, weighted, diag)
 
-# was 64: a batch of 64 whole-genome 1 Mb maps (HG008) needed ~92 GB in calibrate.py
+# was 64: a batch of 64 whole-genome 1 Mb maps (HG008) needed ~92 GB
 def rescale_depth(g, hic, n, seed, batch=8, conserve=True, diag=False):
 	"""multiply hic.depth (in place) by sum(observed) / median(sum(expected)) over n uniformly
 	random wirings, both over the scored pixels of the data-bin map (score_pixels: kept bins,

@@ -1,5 +1,5 @@
 # kinf.R: R front end to the Python karyotype search shipped in inst/python/kinf (JAX; exact-NLL
-# parallel tempering over the wirings of a genome graph). Setup once with install_kinf(); then
+# MCMC over the wirings of a genome graph). Setup once with install_kinf(); then
 #   res = infer_karyotype(gg, hic = 'sample.mcool', pix.size = 1e6)
 # runs prep_data_for_py() -> cli.py -> read_kinf_gwalks(), locally or as a Slurm job.
 
@@ -273,8 +273,7 @@ kinf_check = function(python = NULL, backend = c('local', 'slurm'),
 	dir.create(workdir, recursive = TRUE, showWarnings = FALSE)
 	job = .kinf_launch(problem = file.path(kinf_dir(), 'selftest'), workdir = workdir,
 		python = py,
-		args = list(method = 'pt', chains = 4, steps = 2000, block = 250, tmin = 1,
-			tmax = 1000,
+		args = list(method = 'mcmc', chains = 4, steps = 2000, block = 250,
 			seed = 0, device = if (backend == 'slurm') 'gpu' else device),
 		truth = TRUE, backend = backend, slurm = slurm, wait = TRUE, gpu = gpu,
 		cores = cores,
@@ -455,63 +454,7 @@ kinf_check = function(python = NULL, backend = c('local', 'slurm'),
 	list(hic = hic, depth = depth, trans.ratio = trans.ratio, alpha = alpha)
 }
 
-#' Temperature scale for infer_karyotype(): NLL change of one local move from random wirings.
-#'
-#' Draws n_moves uniformly random wirings of gg (as the search's random starts) and from each makes
-#' one move as the search proposes it (a random variable node, then a random swap of two of its
-#' copies), scoring both with the exact NLL as infer_karyotype() does (conserve =
-#' getOption('fastKar.conserve', TRUE), no diagonal, shipped reference mask; depth and trans ratio
-#' from estimate.depthratio(), not rescaled). Prints quantiles of the random-wiring NLL and of
-#' |dNLL|.
-#' @param gg gGraph with integer node and junction CN (as infer_karyotype())
-#' @param hic .mcool path (chr naming matched to gg)
-#' @param pix.size simulation tile size and mcool resolution (as infer_karyotype())
-#' @param target.region GRanges scored; default the whole graph
-#' @param n_moves number of random wirings, one move each
-#' @param trans.ratio as infer_karyotype()
-#' @return data.table, one row per move: node (variable node moved), cn (its CN), nll (random
-#'   wiring), nll_moved, dnll
-#' @export
-temp.calibrate = function(gg, hic, pix.size = 1e6, target.region = NULL, n_moves = 1000,
-	trans.ratio = NULL, alpha = getOption('fastKar.alpha', NULL)){
-	py = kinf_python()
-	.kinf_check_graph(gg)
-	if (is.null(target.region)) target.region = streduce(gg$nodes$gr)
-	if (!is.character(hic)) stop('hic: give the .mcool path (the depth is estimated from it)')
-	h = .kinf_read_hic(hic, gg, pix.size, target.region, trans.ratio = trans.ratio,
-		alpha = alpha)
-	wd = tempfile('kinf_calib_')
-	pdir = file.path(wd, 'problem')
-	dir.create(pdir, recursive = TRUE, showWarnings = FALSE)
-	prep_data_for_py(gg = gg, gm = h$hic, depth = h$depth, purity = 1, pix.size = pix.size,
-		target_region = target.region,
-		write.to.folder = paste0(pdir, '/'), trans.ratio = h$trans.ratio,
-		alpha = if (is.null(h$alpha)) FALSE else h$alpha)
-	out = file.path(wd, 'calib.tsv')
-	cmd = c(py, file.path(kinf_dir(), 'calibrate.py'), pdir, out, as.integer(n_moves), 0L,
-		as.integer(isTRUE(getOption('fastKar.conserve', TRUE))), 0L)
-	status = system2('env', c(.kinf_envs(py), shQuote(cmd)))
-	if (status != 0 || !file.exists(out)) stop('calibrate.py failed (status ', status, ')')
-	d = data.table::fread(out)
-	q = c(0, 0.1, 0.5, 0.9, 0.99, 1)
-	# states predicting negative counts (NLL = Inf in kinf)
-	bad = !is.finite(d$nll) | !is.finite(d$nll_moved)
-	if (any(bad))
-		message(sum(bad), ' of ', nrow(d),
-			' moves start from or reach a state with negative predicted counts ',
-			'(not in the quantiles)')
-	all = d
-	d = d[!bad]
-	message('random-wiring NLL: ',
-		paste(names(quantile(d$nll, q)), signif(quantile(d$nll, q), 6), collapse = '  '))
-	nz = abs(d$dnll)[abs(d$dnll) > 1e-9 * pmax(1, abs(d$nll))]
-	message('|dNLL| of one move (', length(nz), ' of ', nrow(d), ' moves change the NLL): ',
-		if (length(nz)) paste(names(quantile(nz, q)), signif(quantile(nz, q), 4),
-			collapse = '  ') else 'none')
-	all[]
-}
-
-#' Infer a karyotype (wiring of gg) from Hi-C by exact-NLL search (parallel tempering by default).
+#' Infer a karyotype (wiring of gg) from Hi-C by MCMC on the exact NLL.
 #'
 #' Exports gg and the map with prep_data_for_py(), runs inst/python/kinf/cli.py (locally or as a
 #' Slurm job) and reads the best wiring back as a gWalk on gg. Set up the Python side once with
@@ -532,9 +475,9 @@ temp.calibrate = function(gg, hic, pix.size = 1e6, target.region = NULL, n_moves
 #' @param target_region GRanges to fit; default: the whole graph (streduce(gg$nodes$gr)).
 #' @param ploidy CN outside the graph's nodes, for the depth estimate from an .mcool.
 #' @param purity only 1 is supported.
-#' @param method 'pt' (parallel tempering) or 'greedy' (all chains at T = 0).
-#' @param chains,steps,block,tmin,tmax,seed search settings: chains (= PT rungs), proposals per
-#'   chain, proposals between temperature swaps, geometric ladder tmin..tmax, random seed.
+#' @param method 'mcmc' (independent chains at T = 1) or 'greedy' (T = 0).
+#' @param chains,steps,block,seed search settings: chains, proposals per chain, proposals per
+#'   compiled block (one trace row each), random seed.
 #'   The defaults converge on small events (<= ~50 nodes); graphs with > 200 nodes get a warning
 #'   that more steps may be needed.
 #' @param device 'auto' (GPU if available, else CPU with a warning), 'gpu' (fail without one),
@@ -561,8 +504,8 @@ temp.calibrate = function(gg, hic, pix.size = 1e6, target.region = NULL, n_moves
 #'   TRUE = 256 random wirings, or give the number. The ratio and the depth used are in summary
 #'   (depth_ratio, depth).
 #' @param history_every record the NLL of every chain every history_every proposals (and at step 0)
-#'   for convergence plots; returned as history (data.table steps, chain, T = the chain's
-#'   temperature then, nll; minus the truth NLL when truth is given). 0: off. The best-so-far curve
+#'   for convergence plots; returned as history (data.table steps, chain, nll;
+#'   minus the truth NLL when truth is given). 0: off. The best-so-far curve
 #'   is cummin over chains.
 #' @param init warm start (e.g. a fine-resolution run from a coarse one on the same graph and target
 #'   region): a previous infer_karyotype() result or kinf_job (its top-k karyotypes if it has them,
@@ -585,13 +528,13 @@ temp.calibrate = function(gg, hic, pix.size = 1e6, target.region = NULL, n_moves
 #'   = estimate.alpha() (with the depth, when depth is NULL; else
 #'   0.325), a number = that, FALSE = the previous model. Recorded in summary.
 #' @return list(gw = gWalk on gg, summary = list from summary.json, trace = data.table of the search
-#'   curve (best and per-rung NLL per block), workdir); with topk > 1 also kars (list of gWalks,
-#'   best first) and nlls; with history_every > 0 also history;
+#'   curve (best and every chain's NLL per block), workdir); with topk > 1 also kars (list of
+#'   gWalks, best first) and nlls; with history_every > 0 also history;
 #'   with backend = 'slurm', wait = FALSE a kinf_job handle.
 infer_karyotype = function(gg, hic, depth = NULL, pix.size = 1e6, target_region = NULL, ploidy = 2,
 	purity = 1,
-	method = c('pt', 'greedy'), chains = 16, steps = 20000, block = 500, tmin = 1,
-	tmax = 1000, seed = 0, device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL,
+	method = c('mcmc', 'greedy'), chains = 16, steps = 20000, block = 500, seed = 0,
+	device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL,
 	backend = c('local', 'slurm'), slurm = list(), wait = TRUE, workdir = NULL,
 	truth = NULL, topk = 1, rescale = FALSE, history_every = 0, init = NULL,
 	init_random = 0, conserve = getOption('fastKar.conserve', TRUE), diag = FALSE, mask = NULL,
@@ -638,8 +581,7 @@ infer_karyotype = function(gg, hic, depth = NULL, pix.size = 1e6, target_region 
 	init_file = .kinf_init_file(init, workdir)
 	job = .kinf_launch(problem = pdir, workdir = workdir, python = py,
 		args = list(method = method, chains = chains, steps = steps, block = block,
-			tmin = tmin,
-			tmax = tmax, seed = seed, topk = topk, history = as.integer(history_every),
+			seed = seed, topk = topk, history = as.integer(history_every),
 			rescale = if (isTRUE(rescale)) 256L else as.integer(rescale),
 			init = init_file,
 			`init-random` = if (!is.null(init_file)) as.integer(init_random),

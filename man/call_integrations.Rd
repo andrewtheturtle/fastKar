@@ -27,8 +27,7 @@ scored background bins not near a junction breakend; candidates = the bins near 
 adjacent passing bins merged into sites. Simulated peaks: the same test (same level and
 theta) on the best state's predicted counts round(pred_b v_a v_b) (v_a = median n_ab /
 (y_ab v_b) over n_ab > 0). A data site remains in the simulated data if a simulated site
-overlaps it. Centromere filter: in more than min_share of the sampled karyotypes (T = 1
-states of all chains in the second half of the run, after the ladder adaptation if any) some
-walk carries both a copy of the gene and a centromere-flank node of the site's chromosome
-(centromere_links.npy).
+overlaps it. Centromere filter: in more than min_share of the sampled karyotypes (all
+chains, second half of the run) some walk carries both a copy of the gene and a
+centromere-flank node of the site's chromosome (centromere_links.npy).
 }

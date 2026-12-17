@@ -2,7 +2,7 @@
 % Please edit documentation in R/kinf.R
 \name{infer_karyotype}
 \alias{infer_karyotype}
-\title{Infer a karyotype (wiring of gg) from Hi-C by exact-NLL search (parallel tempering by default).}
+\title{Infer a karyotype (wiring of gg) from Hi-C by MCMC on the exact NLL.}
 \usage{
 infer_karyotype(
   gg,
@@ -12,12 +12,10 @@ infer_karyotype(
   target_region = NULL,
   ploidy = 2,
   purity = 1,
-  method = c("pt", "greedy"),
+  method = c("mcmc", "greedy"),
   chains = 16,
   steps = 20000,
   block = 500,
-  tmin = 1,
-  tmax = 1000,
   seed = 0,
   device = c("auto", "gpu", "cpu"),
   gpu = NULL,
@@ -64,10 +62,10 @@ resolution read.}
 
 \item{purity}{only 1 is supported.}
 
-\item{method}{'pt' (parallel tempering) or 'greedy' (all chains at T = 0).}
+\item{method}{'mcmc' (independent chains at T = 1) or 'greedy' (T = 0).}
 
-\item{chains, steps, block, tmin, tmax, seed}{search settings: chains (= PT rungs), proposals per
-chain, proposals between temperature swaps, geometric ladder tmin..tmax, random seed.
+\item{chains, steps, block, seed}{search settings: chains, proposals per chain, proposals per
+compiled block (one trace row each), random seed.
 The defaults converge on small events (<= ~50 nodes); graphs with > 200 nodes get a warning
 that more steps may be needed.}
 
@@ -105,8 +103,8 @@ TRUE = 256 random wirings, or give the number. The ratio and the depth used are 
 (depth_ratio, depth).}
 
 \item{history_every}{record the NLL of every chain every history_every proposals (and at step 0)
-for convergence plots; returned as history (data.table steps, chain, T = the chain's
-temperature then, nll; minus the truth NLL when truth is given). 0: off. The best-so-far curve
+for convergence plots; returned as history (data.table steps, chain, nll;
+minus the truth NLL when truth is given). 0: off. The best-so-far curve
 is cummin over chains.}
 
 \item{init}{warm start (e.g. a fine-resolution run from a coarse one on the same graph and target
@@ -139,8 +137,8 @@ Recorded in summary.}
 }
 \value{
 list(gw = gWalk on gg, summary = list from summary.json, trace = data.table of the search
-curve (best and per-rung NLL per block), workdir); with topk > 1 also kars (list of gWalks,
-best first) and nlls; with history_every > 0 also history;
+curve (best and every chain's NLL per block), workdir); with topk > 1 also kars (list of
+gWalks, best first) and nlls; with history_every > 0 also history;
 with backend = 'slurm', wait = FALSE a kinf_job handle.
 }
 \description{
