@@ -4,7 +4,7 @@
 \alias{call_integrations}
 \title{Integration calls of an infer_topology() fit (manuscript Methods: Integration calls).}
 \usage{
-call_integrations(fit, alpha = 0.05, min_share = 0.9)
+call_integrations(fit, alpha = 0.05, min_share = 0.5)
 }
 \arguments{
 \item{fit}{infer_topology() result, or list(workdir, out).}

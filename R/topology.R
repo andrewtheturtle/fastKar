@@ -197,7 +197,7 @@ infer_topology = function(gg, hic, gene, footprint, workdir, out = file.path(wor
 #'   data_p_adj, fit_site, fit_p_adj, cen_share = share of the sampled karyotypes joining the
 #'   gene to the site chromosome's centromere), integration = per chromosome the surviving sites
 #'   passing the centromere filter (centromere, cen_share, sites)).
-call_integrations = function(fit, alpha = 0.05, min_share = 0.9){
+call_integrations = function(fit, alpha = 0.05, min_share = 0.5){
 	b = fread(file.path(fit$out, 'best_vec.tsv'), colClasses = list(character = 'chr'))
 	tab = fread(file.path(fit$workdir, 'bin_table.tsv'), colClasses = list(character = 'chr'))
 	d = tab[, .(chr, start, near_breakend)][b, on = .(chr, start)]
