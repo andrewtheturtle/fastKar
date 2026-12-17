@@ -81,18 +81,6 @@ test_that(paste0('kinf scores like fastKar: its truth NLL equals compmaps() of t
 	expect_equal(s2$nll_truth, r2, tolerance = 1e-9)
 })
 
-test_that('rescale leaves the depth unchanged up to the wiring spread and reports the ratio', {
-	skip_if_no_loosefix()
-	skip_if_not(kinf_available(), 'kinf Python not configured (install_kinf())')
-	data.table::setDTthreads(1)
-	x = kinf_toy(pix = 5e4)
-	res = infer_karyotype(x$gg, x$gm, depth = x$depth * 2, pix.size = x$pix,
-		target_region = x$ft, chains = 2,
-		steps = 500, block = 250, rescale = 64, verbose = FALSE)
-	expect_equal(res$summary$depth, res$summary$depth_ratio * x$depth * 2)
-	expect_equal(res$summary$depth_ratio, 0.5, tolerance = 0.1)
-})
-
 test_that('the slurm backend writes a job script, submits it and collects the result (fake sbatch)',
 	{
 		skip_if_no_loosefix()

@@ -26,7 +26,6 @@ infer_karyotype(
   workdir = NULL,
   truth = NULL,
   topk = 1,
-  rescale = FALSE,
   history_every = 0,
   init = NULL,
   init_random = 0,
@@ -97,11 +96,6 @@ folder (slurm).}
 keeps its 2*topk lowest-NLL states (NLLs equal to 1e-9 relative count once), merged over
 chains and deduplicated as karyotypes.}
 
-\item{rescale}{multiply depth by observed total / median expected total over random wirings
-before the search.
-TRUE = 256 random wirings, or give the number. The ratio and the depth used are in summary
-(depth_ratio, depth).}
-
 \item{history_every}{record the NLL of every chain every history_every proposals (and at step 0)
 for convergence plots; returned as history (data.table steps, chain, nll;
 minus the truth NLL when truth is given). 0: off. The best-so-far curve
@@ -117,13 +111,12 @@ these wirings in order (round robin).}
 \item{conserve}{conserved trans term (as forward_simulate(conserve =)); default
 getOption('fastKar.conserve', TRUE).}
 
-\item{diag}{score the diagonal (self-)pixels too (compmaps(if.diag = TRUE)) and include them in
-rescale totals; default FALSE (self-pixels are library dependent and not used for
-depth either).}
+\item{diag}{score the diagonal (self-)pixels too (compmaps(if.diag = TRUE)); default FALSE
+(self-pixels are library dependent and not used for depth either).}
 
-\item{mask}{pixels with a bin at least half in the reference mask are not scored nor counted in
-rescale totals (kept_bins()); NULL = the shipped mask of the graph's build (hg19 / hg38 from
-the chr1 seqlength), a GRanges / .rds path, or FALSE (score every bin)}
+\item{mask}{pixels with a bin at least half in the reference mask are not scored
+(kept_bins()); NULL = the shipped mask of the graph's build (hg19 / hg38 from the chr1
+seqlength), a GRanges / .rds path, or FALSE (score every bin)}
 
 \item{python}{kinf interpreter (default kinf_python()).}
 

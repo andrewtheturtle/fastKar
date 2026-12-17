@@ -72,11 +72,7 @@ for b in bs:
 check('canonical karyotypes', kars == R['canonical'])
 w0, c0 = pr.perms_to_walks(g, pr.walks_to_perms(g, sn, circ))
 check('truth walks round trip same_karyotype', pr.same_karyotype(w0, c0, sn, circ))
-h2 = pr.HiC.load(folder, g)
-check('rescale_depth ratio',
-	close(pr.rescale_depth(g, h2, 64, 0, conserve=False), R['rescale_ratio']))
-# masked bins (bin_keep): full NLL == manual sum over pixels between kept bins; incremental == full;
-# rescale over kept pixels
+# masked bins (bin_keep): full NLL == manual sum over pixels between kept bins; incremental == full
 hm = pr.HiC.load(folder, g)
 hm.bin_keep = np.ones(hm.nbin, bool)
 hm.bin_keep[[0, hm.nbin // 2]] = False

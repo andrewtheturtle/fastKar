@@ -499,10 +499,6 @@ kinf_check = function(python = NULL, backend = c('local', 'slurm'),
 #' @param topk also return the topk best distinct karyotypes visited by any chain: each chain
 #'   keeps its 2*topk lowest-NLL states (NLLs equal to 1e-9 relative count once), merged over
 #'   chains and deduplicated as karyotypes.
-#' @param rescale multiply depth by observed total / median expected total over random wirings
-#'   before the search.
-#'   TRUE = 256 random wirings, or give the number. The ratio and the depth used are in summary
-#'   (depth_ratio, depth).
 #' @param history_every record the NLL of every chain every history_every proposals (and at step 0)
 #'   for convergence plots; returned as history (data.table steps, chain, nll;
 #'   minus the truth NLL when truth is given). 0: off. The best-so-far curve
@@ -514,12 +510,11 @@ kinf_check = function(python = NULL, backend = c('local', 'slurm'),
 #' @param init_random with init: leave this many chains on random starts (a control).
 #' @param conserve conserved trans term (as forward_simulate(conserve =)); default
 #'   getOption('fastKar.conserve', TRUE).
-#' @param mask pixels with a bin at least half in the reference mask are not scored nor counted in
-#'   rescale totals (kept_bins()); NULL = the shipped mask of the graph's build (hg19 / hg38 from
-#'   the chr1 seqlength), a GRanges / .rds path, or FALSE (score every bin)
-#' @param diag score the diagonal (self-)pixels too (compmaps(if.diag = TRUE)) and include them in
-#'   rescale totals; default FALSE (self-pixels are library dependent and not used for
-#'   depth either).
+#' @param mask pixels with a bin at least half in the reference mask are not scored
+#'   (kept_bins()); NULL = the shipped mask of the graph's build (hg19 / hg38 from the chr1
+#'   seqlength), a GRanges / .rds path, or FALSE (score every bin)
+#' @param diag score the diagonal (self-)pixels too (compmaps(if.diag = TRUE)); default FALSE
+#'   (self-pixels are library dependent and not used for depth either).
 #' @param python kinf interpreter (default kinf_python()).
 #' @param trans.ratio previous model only: library trans ratio (as forward_simulate()). Giving it
 #'   selects the previous model (fitted with the depth by estimate.depthratio() when depth is NULL).
@@ -536,7 +531,7 @@ infer_karyotype = function(gg, hic, depth = NULL, pix.size = 1e6, target_region 
 	method = c('mcmc', 'greedy'), chains = 16, steps = 20000, block = 500, seed = 0,
 	device = c('auto', 'gpu', 'cpu'), gpu = NULL, cores = NULL,
 	backend = c('local', 'slurm'), slurm = list(), wait = TRUE, workdir = NULL,
-	truth = NULL, topk = 1, rescale = FALSE, history_every = 0, init = NULL,
+	truth = NULL, topk = 1, history_every = 0, init = NULL,
 	init_random = 0, conserve = getOption('fastKar.conserve', TRUE), diag = FALSE, mask = NULL,
 	python = NULL,
 	verbose = TRUE, trans.ratio = NULL, alpha = getOption('fastKar.alpha', NULL)){
@@ -582,7 +577,6 @@ infer_karyotype = function(gg, hic, depth = NULL, pix.size = 1e6, target_region 
 	job = .kinf_launch(problem = pdir, workdir = workdir, python = py,
 		args = list(method = method, chains = chains, steps = steps, block = block,
 			seed = seed, topk = topk, history = as.integer(history_every),
-			rescale = if (isTRUE(rescale)) 256L else as.integer(rescale),
 			init = init_file,
 			`init-random` = if (!is.null(init_file)) as.integer(init_random),
 			conserve = as.integer(isTRUE(conserve)), diag = as.integer(isTRUE(diag)),

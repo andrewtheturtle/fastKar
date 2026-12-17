@@ -852,7 +852,7 @@ def expected_map(hic, kar, dcut=1e10, conserve=True):
 			kar) if conserve else None)
 
 def score_pixels(hic, diag=False):
-	"""upper-triangle pixels that are scored (and counted in rescale totals): both bins kept
+	"""upper-triangle pixels that are scored: both bins kept
 	(hic.bin_keep), diagonal only if diag; if hic.pix_mask is set (nbin x nbin bool, symmetric;
 	e.g. amplicon x off-amplicon bins), only pixels where it is True"""
 	k = np.asarray(hic.bin_keep, bool)
@@ -881,23 +881,6 @@ def nll(g, hic, b, theta=2.0, weighted=True, conserve=True, diag=False):
 	"""full NLL of the wiring b on the data bins"""
 	return nll_of_bins(hic, to_bins(hic, expected_map(hic, kar(g, b), conserve=conserve)),
 		theta, weighted, diag)
-
-# was 64: a batch of 64 whole-genome 1 Mb maps (HG008) needed ~92 GB
-def rescale_depth(g, hic, n, seed, batch=8, conserve=True, diag=False):
-	"""multiply hic.depth (in place) by sum(observed) / median(sum(expected)) over n uniformly
-	random wirings, both over the scored pixels of the data-bin map (score_pixels: kept bins,
-	diagonal only if diag); returns the ratio. The expected map is linear in depth."""
-	P = score_pixels(hic, diag)
-	Pj = jnp.asarray(P)
-	if len(g.vnodes) == 0:
-		n = 1
-	tot = jax.jit(jax.vmap(lambda b: jnp.sum(jnp.where(Pj,
-		to_bins(hic, expected_map(hic, kar(g, b), conserve=conserve)), 0.0))))
-	r = random_b(g, jax.random.PRNGKey(seed + 7919), n)
-	totals = np.concatenate([np.asarray(tot(r[i:i + batch])) for i in range(0, n, batch)])
-	ratio = float(np.sum(np.where(P, hic.x_obs, 0.0)) / np.median(totals))
-	hic.depth *= ratio
-	return ratio
 
 def nll_term(g, hic, dcut=1e10, theta=2.0, weighted=True,
 	caps=(64, 128, 256, 512, 1024, 2048, 4096), conserve=True, diag=False):

@@ -12,7 +12,7 @@ convergence plots.
 
 Usage: python cli.py PROBLEM OUT [--method mcmc|greedy] [--chains 16] [--steps 20000] [--block 500]
 	   [--seed 0] [--device auto|gpu|cpu] [--truth] [--topk 1]
-	   [--rescale 0] [--history 0]
+	   [--history 0]
 	   [--init FILE] [--init-random 0] [--spec FILE] [--conserve 0] [--diag 0]
 --loss amplicon: topology inference (R infer_topology()): the amplicon loss L_amp of the
 contact vector of the amplicon bin (scores.amplicon_loss), read from the problem folder:
@@ -20,7 +20,7 @@ roles.csv, bin_coverage.csv, amplicon_bin.txt, amplicon_nodes.txt; option --focu
 see run_amplicon() for the search and its outputs.
 --spec FILE: Python file defining make(g, hic) -> dict(terms=..., energy=... optional) (see
 optimize.optimize); replaces the Hi-C NLL, the problem folder then needs only
-nodes/internal_edges/external_edges (hic = None); incompatible with --rescale/--truth. CPU use is
+nodes/internal_edges/external_edges (hic = None); incompatible with --truth. CPU use is
 capped to FASTKAR_KINF_CORES CPUs (default 8; 0 = no cap) when problem.py is imported, before JAX
 starts.
 Run with PYTHONPATH unset (env -u PYTHONPATH); entries from PYTHONPATH are dropped from sys.path
@@ -60,17 +60,12 @@ def parse():
 		help='with --init: leave the last N chains on random starts (control) [0]')
 	ap.add_argument('--history', type=int, default=0, metavar='N',
 		help='write the NLL of every chain every N proposals to history.tsv [0: off]')
-	ap.add_argument('--rescale', type=int, default=0, metavar='N',
-		help='rescale depth by observed total / median expected total over N random '
-		'wirings, as fastKar bestfit_search(rescale = TRUE) does over its sampled '
-		'candidates [0: off]')
 	ap.add_argument('--spec', metavar='FILE',
 		help='Python file defining make(g, hic) -> dict(terms=..., energy=... optional) '
 		'instead of the Hi-C NLL; the problem folder then needs no Hi-C files; '
-		'not with --rescale/--truth')
+		'not with --truth')
 	ap.add_argument('--diag', type=int, default=0, choices=[0, 1],
-		help='1: also score the diagonal (self-)pixels and include them in --rescale '
-		'totals [0]')
+		help='1: also score the diagonal (self-)pixels [0]')
 	ap.add_argument('--conserve', type=int, default=1, choices=[0, 1],
 		help='1: conserved trans term (as fastKar forward_simulate(conserve = TRUE); '
 		'needs conserve.csv in the problem folder, written by prep_data_for_py()) [1]')
@@ -87,12 +82,12 @@ def parse():
 
 def main():
 	a = parse()
-	if a.spec and (a.rescale > 0 or a.truth or a.conserve):
-		sys.exit('error: --spec cannot be combined with --rescale, --truth or --conserve')
-	if a.loss == 'amplicon' and (a.spec or a.rescale > 0 or a.truth or a.init or
+	if a.spec and (a.truth or a.conserve):
+		sys.exit('error: --spec cannot be combined with --truth or --conserve')
+	if a.loss == 'amplicon' and (a.spec or a.truth or a.init or
 		a.method != 'mcmc' or not a.conserve or a.diag):
 		sys.exit('error: --loss amplicon needs --method mcmc, --conserve 1 and no --spec, '
-			'--rescale, --truth, --init or --diag')
+			'--truth, --init or --diag')
 	if a.device == 'cpu':
 		os.environ['JAX_PLATFORMS'] = 'cpu'
 	# don't grab 75% of a shared GPU
@@ -131,11 +126,6 @@ def main():
 	if cons and hic.model == 'ratio' and not np.isfinite(hic.Q_out):
 		sys.exit(f'error: --conserve 1 but {folder} has no conserve.csv: re-export with '
 			f'fastKar::prep_data_for_py()')
-	depth_ratio = 1.0
-	if a.rescale > 0:
-		depth_ratio = pr.rescale_depth(g, hic, a.rescale, a.seed, conserve=cons, diag=dg)
-		log(f'depth rescaled by {depth_ratio:.4g} (median over {a.rescale} random '
-			f'wirings): {hic.depth:.4g}')
 	nll_truth = None
 	if a.truth:
 		sn, circ = pr.read_gwalks(folder + '/truth_gwalks.json')
@@ -195,7 +185,7 @@ def main():
 		trans_ratio=None if hic is None else hic.trans_ratio,
 		model=None if hic is None else hic.model,
 		alpha=None if hic is None or hic.model != 'alpha' else hic.alpha,
-		depth_ratio=depth_ratio, n_walks=len(wk),
+		n_walks=len(wk),
 		n_circular=int(sum(circular)),
 		conserve=bool(a.conserve), diag=dg, method=a.method, seed=a.seed,
 		chains=r['chains'], steps=r['steps'], block=r['block'],
